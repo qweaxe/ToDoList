@@ -40,9 +40,9 @@ export function ForgotPasswordPage() {
     const translationKey = ERROR_CODE_MAP[code] || 'unknownError';
 
     if (code === 'ACCOUNT_LOCKED' && data?.remainingMinutes) {
-      toast.error(t(translationKey, { minutes: data.remainingMinutes }));
+      toast.error(t(translationKey, { minutes: Number(data.remainingMinutes) }));
     } else if (code === 'WRONG_ANSWER' && data?.attemptsLeft) {
-      toast.error(t(translationKey, { attempts: data.attemptsLeft }));
+      toast.error(t(translationKey, { attempts: Number(data.attemptsLeft) }));
     } else {
       toast.error(t(translationKey));
     }

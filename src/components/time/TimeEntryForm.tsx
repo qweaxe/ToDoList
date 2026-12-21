@@ -58,7 +58,7 @@ interface TimeEntryFormProps {
     endTime: string;
     categoryId?: string | null;
     todoId?: string | null;
-  };
+  } | null;
   date: string;
 }
 

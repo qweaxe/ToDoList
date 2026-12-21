@@ -13,7 +13,7 @@ import type { ApiResponse } from '@/types/api';
 export function handleApiError(error: unknown): NextResponse<ApiResponse<never>> {
   // Zod 验证错误
   if (error instanceof z.ZodError) {
-    const messages = error.errors.map(e => e.message).join(', ');
+    const messages = error.issues.map(e => e.message).join(', ');
     return NextResponse.json(
       { success: false, error: `验证失败: ${messages}` },
       { status: 400 }

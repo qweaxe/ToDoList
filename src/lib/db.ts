@@ -38,7 +38,7 @@ export async function getDb(): Promise<PrismaClient> {
   // In production (edge runtime), get D1 binding from request context
   const { getRequestContext } = await import('@cloudflare/next-on-pages');
   const { env } = getRequestContext();
-  return createDb(env.DB);
+  return createDb((env as Record<string, unknown>).DB);
 }
 
 // Export for convenience (development only)

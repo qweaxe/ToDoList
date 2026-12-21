@@ -109,8 +109,8 @@ export class PiPMiniApp {
     // 获取元素引用
     this.addInputEl = doc.getElementById('pip-add-input') as HTMLInputElement;
     this.addBtnEl = doc.getElementById('pip-add-btn') as HTMLButtonElement;
-    this.categorySelectEl = doc.getElementById('pip-category-select') as HTMLSelectElement;
-    this.levelSelectEl = doc.getElementById('pip-level-select') as HTMLSelectElement;
+    this.categorySelectEl = doc.getElementById('pip-category-select') as HTMLSelectElement | null;
+    this.levelSelectEl = doc.getElementById('pip-level-select') as HTMLSelectElement | null;
     this.pinBtnEl = doc.getElementById('pip-pin-btn') as HTMLButtonElement;
     const dateEl = doc.getElementById('pip-date');
 
@@ -470,6 +470,7 @@ export class PiPMiniApp {
             status: result.data.status === 'completed' ? 'completed' : 'pending',
             categoryEmoji: result.data.category?.emoji ?? null,
             levelValue: result.data.level?.value ?? null,
+            subTasks: null,
           };
           // 通知主窗口（发完整 task 数据，不再只发 title）
           this.syncChannel.sendToMain({ type: 'TASK_CREATED', task: pipTask });

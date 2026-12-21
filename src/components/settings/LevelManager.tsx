@@ -43,7 +43,7 @@ export function LevelManager() {
   });
 
   // 点击任务数量，跳转到任务列表视图
-  const handleTodoCountClick = (level: { id: string; name: string }) => {
+  const handleTodoCountClick = (level: { id: string; name: string; value: number }) => {
     const priorityKey = level.value === 3 ? 'levelHighPriority' : level.value === 2 ? 'levelMediumPriority' : 'levelLowPriority';
     setTaskListFilter({
       type: 'level',

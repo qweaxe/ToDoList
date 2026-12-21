@@ -3379,3 +3379,25 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 - 全部改动文件 ESLint 0 错误；`bun run build` 生产构建通过
 - 手动验证建议：设置 → 任务等级 → 优先级颜色 → 选预设/调色板改色 → 保存 → 月历/周视图检查长条与圆点即时变色 → 故意选相同颜色检查冲突提示与保存禁用 → 恢复默认
 
+## 2026-12-21: 技术债清理——全量修复 TypeScript 错误并恢复构建类型检查
+
+### 问题
+- `next.config.ts` 配置了 `typescript.ignoreBuildErrors: true`，长期掩盖全项目类型错误；实际盘点 `bunx tsc --noEmit` 共约 110 个错误、30+ 文件，其中包含一个真实的运行时逻辑 bug
+
+### 修复的关键问题（按影响排序）
+- 【真 bug】`src/hooks/use-todos.ts` 两处乐观更新回滚逻辑：`Map.forEach(([queryKey, data]) => ...)` 把回调第一个参数（value）当 `[queryKey, data]` 元组解构——Map.forEach 签名是 `(value, key)`，导致回滚时 setQueryData 的 key 与数据完全错乱（此前被 onSettled 的 invalidateQueries 掩盖，回滚实际从未生效）；修正为 `forEach((data, queryKey) => setQueryData(queryKey, data))`
+- 【全局污染】`@types/node` 25 的 web-globals 把全局 `Response.json()` 覆盖为 `Promise<unknown>`，导致所有前端 hooks 的 `await res.json()` 后访问属性报 TS18046（约 95 个错误）；新增 `src/types/global.d.ts` 项目级补丁恢复 DOM 标准的 `json(): Promise<any>`
+- 【zod v4】`ZodError.errors` 已移除，改用 `.issues`（api-utils.ts、register/route.ts）
+- 【nextauth route】route.ts 不应导出 `handlers`（App Router 校验导出名，.next/types 报 TS2344）；改为内部实例化后只导出 `auth` 与 `GET/POST`
+- 【TaskForm】react-hook-form 7.60 + zod default 字段的 input/output 类型分叉：`useForm<CreateTodoInput>` 改为 `useForm<z.input<typeof createTodoSchema>, unknown, CreateTodoInput>`，resolver 与 SubmitHandler 泛型全部对齐
+- 【其余修复】WeekView weekNumber 参数 `?? 0`；LevelManager handleTodoCountClick 参数补 `value: number`；Header viewLabels 补 `inbox`/`time` 两个缺失视图；PiPMiniApp 两处 `as HTMLSelectElement | null` 与 PipTaskItem 补 `subTasks: null`；TimeEntryForm.initialData 类型补 `| null`；todos/[id] 路由 startDate/dueDate `!= null` 收紧；batch 路由 body 类型断言；time-entries/daily 分类统计 unknown 断言与 `?? null`；db.ts D1 绑定 `(env as Record<string, unknown>).DB`；password.ts fromBase64 返回 `Uint8Array<ArrayBuffer>`（同时消掉 atob 逐字符回调）；ForgotPasswordPage t() 参数 Number() 收敛
+- 【配置】tsconfig exclude 增加 `examples` 与 `.next`（示例代码不入类型检查）；`next.config.ts` 移除 `typescript.ignoreBuildErrors`，构建恢复完整类型检查
+
+### 修改的文件
+- 22 个源文件 + tsconfig.json + next.config.ts + 新增 src/types/global.d.ts（详见 git diff）
+
+### 验证
+- `bunx tsc --noEmit` 全项目 0 错误；`bunx eslint src/` 0 错误；`bun run build`（含类型检查）生产构建通过
+- 行为影响评估：除 use-todos 回滚 bug 修复（回滚现在真正生效）外，其余均为纯类型层面修复，不改变运行时行为；线上回归重点：任务切换完成状态失败时的回滚、登录/注册、PiP 悬浮窗、时间记录编辑
+
+

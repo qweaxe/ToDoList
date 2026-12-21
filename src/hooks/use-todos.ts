@@ -312,9 +312,9 @@ export function useToggleTodo() {
       // 如果是取消错误，不处理
       if (isAbortError(error)) return;
 
-      // 回滚到之前的数据
+      // 回滚到之前的数据（Map.forEach 签名为 (value, key)）
       if (context?.previousData) {
-        context.previousData.forEach(([queryKey, data]) => {
+        context.previousData.forEach((data, queryKey) => {
           queryClient.setQueryData(queryKey, data);
         });
       }
@@ -683,9 +683,9 @@ export function useUpdateSubTask() {
       // 如果是取消错误，不处理
       if (isAbortError(error)) return;
 
-      // 回滚
+      // 回滚（Map.forEach 签名为 (value, key)）
       if (context?.previousData) {
-        context.previousData.forEach(([queryKey, data]) => {
+        context.previousData.forEach((data, queryKey) => {
           queryClient.setQueryData(queryKey, data);
         });
       }

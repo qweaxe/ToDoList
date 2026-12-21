@@ -44,6 +44,8 @@ export function Header() {
     settings: t('nav.settings'),
     'task-list': t('nav.taskList'),
     overdue: t('task.overdue'),
+    inbox: t('inbox.title'),
+    time: t('time.title'),
   };
 
   const isToday = selectedDate === getTodayString();

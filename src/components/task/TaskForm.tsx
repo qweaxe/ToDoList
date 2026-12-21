@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { format, parseISO } from 'date-fns';
 import { zhCN, enUS } from 'date-fns/locale';
 import { useTranslations, useLocale } from 'next-intl';
@@ -129,7 +130,7 @@ export function TaskForm({ open, onClose, initialData, defaultDate }: TaskFormPr
     watch,
     reset,
     formState: { errors, isSubmitting },
-  } = useForm<CreateTodoInput>({
+  } = useForm<z.input<typeof createTodoSchema>, unknown, CreateTodoInput>({
     resolver: zodResolver(createTodoSchema),
     defaultValues: {
       title: '',

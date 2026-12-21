@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    const body = (await request.json()) as { action?: string; year?: number };
     const { action, year } = body;
 
     if (action === 'refresh' && year) {

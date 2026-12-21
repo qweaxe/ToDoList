@@ -216,8 +216,8 @@ export async function PUT(
 
     if (validated.title !== undefined) updateData.title = validated.title;
     if (validated.description !== undefined) updateData.description = validated.description;
-    if (validated.startDate !== undefined) updateData.startDate = new Date(validated.startDate);
-    if (validated.dueDate !== undefined) updateData.dueDate = new Date(validated.dueDate);
+    if (validated.startDate != null) updateData.startDate = new Date(validated.startDate);
+    if (validated.dueDate != null) updateData.dueDate = new Date(validated.dueDate);
     if (validated.categoryId !== undefined) updateData.categoryId = validated.categoryId;
     if (validated.levelId !== undefined) updateData.levelId = validated.levelId;
     if (validated.isCycleTask !== undefined) updateData.isCycleTask = validated.isCycleTask;

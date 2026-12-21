@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     }
 
     const userId = authResult.userId;
-    const body = await request.json();
+    const body = (await request.json()) as { action?: string; [key: string]: unknown };
     const { action, ...rest } = body;
 
     if (action === 'delete') {

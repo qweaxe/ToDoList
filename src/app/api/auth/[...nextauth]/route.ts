@@ -35,7 +35,8 @@ async function getSecret(): Promise<string | undefined> {
 }
 
 // 使用 next-auth v5 的 lazy initialization 模式
-export const { handlers, auth } = NextAuth(async () => {
+// 注意：handlers 不从 route.ts 导出（App Router 校验 route 导出名），只导出 auth 与 GET/POST
+const nextAuthInstance = NextAuth(async () => {
   const secret = await getSecret();
 
   return {
@@ -104,4 +105,5 @@ export const { handlers, auth } = NextAuth(async () => {
   };
 });
 
-export const { GET, POST } = handlers;
+export const { auth } = nextAuthInstance;
+export const { GET, POST } = nextAuthInstance.handlers;

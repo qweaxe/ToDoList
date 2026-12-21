@@ -101,9 +101,9 @@ export async function GET(request: NextRequest) {
         if (!categoryStats[key]) {
           categoryStats[key] = {
             categoryId: catId || '',
-            categoryName: cat?.name || '未分类',
-            categoryEmoji: cat?.emoji || '',
-            categoryColor: cat?.color || '',
+            categoryName: (cat?.name as string | undefined) || '未分类',
+            categoryEmoji: (cat?.emoji as string | undefined) || '',
+            categoryColor: (cat?.color as string | undefined) || '',
             duration: 0,
           };
         }
@@ -149,8 +149,8 @@ export async function GET(request: NextRequest) {
         categoryStats[key] = {
           categoryId: entry.categoryId || '',
           categoryName: entry.category?.name || '未分类',
-          categoryEmoji: entry.category?.emoji,
-          categoryColor: entry.category?.color,
+          categoryEmoji: entry.category?.emoji ?? null,
+          categoryColor: entry.category?.color ?? null,
           duration: 0,
         };
       }
