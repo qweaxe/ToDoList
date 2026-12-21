@@ -10,7 +10,7 @@ import { MonthStats } from '@/components/calendar/MonthStats';
 import { TaskForm } from '@/components/task/TaskForm';
 import { TaskDetailDialog } from '@/components/task/TaskDetailDialog';
 import { TaskListDialog } from '@/components/task/TaskListDialog';
-import { useMonthlyTodos } from '@/hooks/use-todos';
+import { useMonthlyTodos, type Todo } from '@/hooks/use-todos';
 import { useHolidays } from '@/hooks/use-holidays';
 import { useViewStore } from '@/hooks/use-view-store';
 
@@ -34,6 +34,8 @@ export function CalendarView() {
   const [isTaskListOpen, setIsTaskListOpen] = useState(false);
   const [taskListTitle, setTaskListTitle] = useState('');
   const [taskListFilter, setTaskListFilter] = useState<'all' | 'completed' | 'pending'>('all');
+  // 弹窗展示的任务：null 表示按标题场景展示全月任务（统计入口），非 null 表示某一天的任务（+N 入口）
+  const [dialogTasks, setDialogTasks] = useState<Todo[] | null>(null);
 
   // 获取月度任务
   const { data: monthlyData, isLoading: isTasksLoading } = useMonthlyTodos(
@@ -102,9 +104,9 @@ export function CalendarView() {
   // 点击 "+N more" - 打开该日期的任务列表弹窗
   const handleMoreClick = (date: string) => {
     const dateTasks = monthlyData?.data.tasks[date] || [];
+    setDialogTasks(dateTasks);
     setTaskListTitle(date);
     setTaskListFilter('all');
-    // 将 filteredTasksForDialog 临时设为该日期的任务
     setIsTaskListOpen(true);
   };
 
@@ -114,10 +116,19 @@ export function CalendarView() {
     setIsFormOpen(true);
   };
 
-  // 获取所有任务列表（扁平化）
+  // 获取所有任务列表（扁平化，按 id 去重——跨天任务会在多个日期下重复出现）
   const allTasks = useMemo(() => {
     const tasks = monthlyData?.data.tasks || {};
-    return Object.values(tasks).flat();
+    const seen = new Set<string>();
+    const result: Todo[] = [];
+    for (const list of Object.values(tasks)) {
+      for (const task of list) {
+        if (seen.has(task.id)) continue;
+        seen.add(task.id);
+        result.push(task);
+      }
+    }
+    return result;
   }, [monthlyData?.data.tasks]);
 
   // 点击统计数字
@@ -129,17 +140,19 @@ export function CalendarView() {
       t('month.october'), t('month.november'), t('month.december')
     ];
     const labelKey = type === 'total' ? 'totalTasks' : type;
+    setDialogTasks(null);
     setTaskListTitle(`${calendarYear} ${monthNames[calendarMonth - 1]} - ${t(`monthStats.${labelKey}`)}`);
     setTaskListFilter(type === 'total' ? 'all' : type);
     setIsTaskListOpen(true);
   };
 
-  // 根据筛选条件过滤任务
+  // 根据筛选条件过滤任务（dialogTasks 优先：+N 入口展示当日任务）
   const filteredTasksForDialog = useMemo(() => {
-    if (taskListFilter === 'all') return allTasks;
-    if (taskListFilter === 'completed') return allTasks.filter(t => t.status === 'completed');
-    return allTasks.filter(t => t.status !== 'completed');
-  }, [allTasks, taskListFilter]);
+    const source = dialogTasks ?? allTasks;
+    if (taskListFilter === 'all') return source;
+    if (taskListFilter === 'completed') return source.filter(t => t.status === 'completed');
+    return source.filter(t => t.status !== 'completed');
+  }, [dialogTasks, allTasks, taskListFilter]);
 
   return (
     <div className="container mx-auto py-4 sm:py-6 max-w-7xl px-4 sm:px-6">

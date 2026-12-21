@@ -9,7 +9,7 @@ import { localDateString } from '@/lib/date-utils';
 import type { CreateTodoInput, UpdateTodoInput } from '@/types/api';
 import { mutationManager, isAbortError } from '@/lib/mutation-manager';
 
-interface Todo {
+export interface Todo {
   id: string;
   title: string;
   description: string | null;
@@ -178,7 +178,9 @@ export function useCreateTodo() {
 
         // 同步新任务到 PiP 悬浮窗
         try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
           const { getPipManager } = require('@/components/pip/PiPManager');
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
           const { todoToPipTask } = require('@/components/pip/broadcast-sync');
           const pipManager = getPipManager();
           if (pipManager.isOpen() && result.data) {
@@ -331,6 +333,7 @@ export function useToggleTodo() {
 
         // 同步 toggle 状态到 PiP 悬浮窗
         try {
+          // eslint-disable-next-line @typescript-eslint/no-require-imports
           const { getPipManager } = require('@/components/pip/PiPManager');
           const pipManager = getPipManager();
           if (pipManager.isOpen()) {

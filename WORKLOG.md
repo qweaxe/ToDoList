@@ -3292,3 +3292,35 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 - `src/lib/d1.ts` - run() 返回 changes 元数据
 - `src/app/api/holidays/route.ts` - 管理操作认证 + 限流
 - `scripts/dedup-recurrence-instances.ts` - 新增存量去重脚本
+
+---
+
+## 2026-12-21: 跨天任务长条 — 月历/周视图跨天任务横跨展示
+
+### 改动内容
+- 新增跨天任务长条（span bar）渲染：跨天任务（按 startDate 与 dueDate 日期部分不同判定）在月历/周视图中以横跨多天的长条展示，不再每天重复一个
+- 核心算法：按 id 去重 -> 截断到网格边界 -> 按周行拆分片段（跨周长条首尾带延续箭头）-> 贪心分配行（lane，每行上限 3 条，放不下的任务退回格子/列内常规显示）
+- 长条定位：格子/列挂 data-cell-date、格内占位区挂 data-cell-span-area，长条层通过 getBoundingClientRect 实测 + ResizeObserver 跟踪，响应式高度/gap/横向滚动自适应（不沿用 preview 分支硬编码尺寸的 PoC）
+- 月历：长条按等级着色，点击打开任务详情；周视图：长条带完成勾选，点击打开编辑表单
+- 修复 bug：月历 `+N 更多` 弹窗此前错误展示整月任务，现展示当日任务；全月/周任务列表按 id 去重（跨天任务重复行消除）
+- 修复 bug：周视图 handleDragEnd 把 over.id（可能是任务 id）直接当日期用导致 Invalid Date，现优先取 droppable 携带的日期，任务卡片场景回退查找所在列
+- 修复 lint 基础设施：eslint.config.mjs 改用 FlatCompat（eslint-config-next 15.x 仅提供 legacy eslintrc，原 flat import 在 ESLint 9 下无法加载）；use-todos.ts 三处 PiP 同步 require() 加 eslint-disable 保留原同步行为
+- 首版取舍：长条不支持拖拽改期（改期走详情/编辑表单）；移动端沿用同一套渲染，未做独立抽屉方案
+
+### 新增文件
+- `src/lib/cross-day-utils.ts` - 跨天长条计算核心（computeSpanLayout / SpanSegment / SPAN_LANE_HEIGHT）
+- `src/components/calendar/TaskSpanBar.tsx` - 长条组件（等级色/完成态/延续箭头/可选勾选）
+- `src/components/calendar/TaskSpanLayer.tsx` - 长条覆盖层（实测定位 + ResizeObserver，月历/周视图共用）
+
+### 修改的文件
+- `src/components/calendar/CalendarGrid.tsx` - 挂载长条层、计算布局、格子过滤已上长条的任务
+- `src/components/calendar/CalendarCell.tsx` - 加 data-cell-date 锚点与长条占位区（reservedLanes）
+- `src/components/views/CalendarView.tsx` - 修复 +N 弹窗展示当日任务；allTasks 按 id 去重
+- `src/components/views/WeekView.tsx` - 挂载长条层（带勾选）、列过滤+占位、修复 handleDragEnd over.id bug、allTasks 去重
+- `src/hooks/use-todos.ts` - 导出 Todo 接口；PiP 同步 require() 加 eslint-disable
+- `eslint.config.mjs` - FlatCompat 修复 ESLint 9 加载失败
+- `docs/CROSS_DAY_SPAN_DESIGN.md` - 实现状态说明更新
+
+### 验证
+- 本次改动文件 ESLint 0 错误；tsc 无新增错误（WeekView:566 为预存问题，经 git show HEAD 比对确认）；`bun run build` 生产构建通过
+- 手动验证建议：创建跨 2/3 天任务 -> 月历/周视图检查长条横跨与延续箭头 -> 点长条打开详情/编辑 -> 勾选切换完成 -> 拖拽列内任务到另一列检查改期 -> +N 弹窗检查当日任务

@@ -1,6 +1,15 @@
 # 跨天任务横跨框设计方案
 
-> **⚠️ 实现状态说明**：本设计文档描述的跨天任务横跨框视觉功能（CalendarSpanLayer、WeekSpanBar、MultiRowSpanBar 等组件）**尚未实现**。文档中列出的 10 个新文件均不存在于代码库中。当前跨天任务类型通过 `estimatedDuration >= 1440` 判定（见 `src/hooks/use-task-type.ts`），任务类型筛选已实现（见 `src/components/task/DayViewFilter.tsx`），但横跨框视觉效果仍未开发。本文档仅作为设计参考保留。
+> **✅ 实现状态说明**：跨天任务横跨框已实现（2026-12-21，随《跨天任务长条（月历/周视图）》改动交付）。实际实现与本设计文档的差异：
+> - 判定标准：按 `startDate` 与 `dueDate` 的**日期部分是否相同**判定跨天（不依赖 `estimatedDuration`）
+> - 核心算法：`src/lib/cross-day-utils.ts` 的 `computeSpanLayout()`（按 id 去重 → 网格截断 → 按周行拆分片段 → 贪心分配 lane，每行上限 3 条，放不下的任务退回格子内常规显示）
+> - 渲染组件：`src/components/calendar/TaskSpanBar.tsx` + `TaskSpanLayer.tsx`（月历/周视图共用；长条位置通过 `getBoundingClientRect` 实测格子 DOM，`ResizeObserver` 跟踪布局变化，响应式尺寸/横向滚动自适应）
+> - 锚点协议：格子/日期列挂 `data-cell-date`，格内占位区挂 `data-cell-span-area`（高度 = `lane 数 × SPAN_LANE_HEIGHT + 2`）
+> - 周视图长条带完成勾选（onToggle），点击长条打开任务编辑表单；月历点击长条打开任务详情弹窗
+> - 首版不支持拖拽长条改期（改期走任务详情/编辑表单）
+> - 移动端沿用同一套渲染（横向滚动内正常横跨），独立的抽屉方案（第三/四阶段）未实施
+>
+> 以下为原始设计稿，保留作为设计参考。
 
 ## 背景
 

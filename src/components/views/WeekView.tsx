@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { format } from 'date-fns';
 import { zhCN, enUS } from 'date-fns/locale';
 import { useTranslations, useLocale } from 'next-intl';
@@ -33,9 +33,11 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Checkbox } from '@/components/ui/checkbox';
 import { TaskForm } from '@/components/task/TaskForm';
 import { TaskListDialog } from '@/components/task/TaskListDialog';
+import { TaskSpanLayer } from '@/components/calendar/TaskSpanLayer';
 import { useWeeklyTodos, useToggleTodo, useDeleteTodo, useUpdateTodo, useUpdateCompletedAt } from '@/hooks/use-todos';
 import { useViewStore } from '@/hooks/use-view-store';
 import { getTodayString, addWeeksToDate, formatDate } from '@/lib/date-utils';
+import { computeSpanLayout, SPAN_LANE_HEIGHT } from '@/lib/cross-day-utils';
 import { cn } from '@/lib/utils';
 
 // 可拖拽任务卡片组件
@@ -57,6 +59,9 @@ interface TaskItem {
   level?: { id: string; name: string; value: number } | null;
   estimatedDuration?: number | null;
 }
+
+// 每行最多显示的跨天长条行数，超出的任务退回列内常规显示
+const MAX_SPAN_LANES = 3;
 
 interface DraggableTaskCardProps {
   task: TaskItem;
@@ -156,6 +161,8 @@ interface DateColumnProps {
   };
   tasks: TaskItem[];
   isToday: boolean;
+  /** 需为跨天长条预留的行数（0 表示无长条经过该列） */
+  reservedLanes?: number;
   onDateClick: (date: string) => void;
   onCreateTask: (date: string) => void;
   onEditTask: (task: TaskItem) => void;
@@ -169,6 +176,7 @@ function DateColumn({
   dateInfo,
   tasks,
   isToday,
+  reservedLanes = 0,
   onDateClick,
   onCreateTask,
   onEditTask,
@@ -187,6 +195,7 @@ function DateColumn({
   return (
     <div
       ref={setNodeRef}
+      data-cell-date={dateInfo.date}
       className={cn(
         'min-w-[100px] min-h-[160px] sm:min-w-0 sm:min-h-[200px] md:min-h-[300px] border rounded-lg overflow-hidden transition-colors',
         'bg-card',
@@ -226,6 +235,15 @@ function DateColumn({
           <Plus className="h-3 w-3" />
         </Button>
       </div>
+
+      {/* 跨天长条占位区（长条层绝对定位渲染于此） */}
+      {reservedLanes > 0 && (
+        <div
+          data-cell-span-area={dateInfo.date}
+          style={{ height: reservedLanes * SPAN_LANE_HEIGHT + 2 }}
+          aria-hidden="true"
+        />
+      )}
 
       {/* 任务列表 */}
       <div className="p-1 sm:p-2 space-y-1 max-h-[200px] sm:max-h-[360px] md:max-h-[500px] overflow-y-auto week-task-list">
@@ -301,6 +319,7 @@ export function WeekView() {
   const dateFnsLocale = locale === 'zh' ? zhCN : enUS;
 
   const { selectedDate, setSelectedDate, setCurrentView } = useViewStore();
+  const weekGridRef = useRef<HTMLDivElement>(null);
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [selectedDateForForm, setSelectedDateForForm] = useState<string | null>(null);
   const [activeTask, setActiveTask] = useState<TaskItem | null>(null);
@@ -342,11 +361,38 @@ export function WeekView() {
   const stats = data?.data.stats || { total: 0, completed: 0, pending: 0, completionRate: 0 };
   const importantTasks = data?.data.importantTasks || [];
 
-  // 获取所有任务列表（扁平化）
+  // 获取所有任务列表（扁平化，按 id 去重——跨天任务会在多个日期下重复出现）
   const allTasks = useMemo(() => {
     const tasksByDate = data?.data.tasksByDate || {};
-    return Object.values(tasksByDate).flat();
+    const seen = new Set<string>();
+    const result: TaskItem[] = [];
+    for (const list of Object.values(tasksByDate)) {
+      for (const task of list as TaskItem[]) {
+        if (seen.has(task.id)) continue;
+        seen.add(task.id);
+        result.push(task);
+      }
+    }
+    return result;
   }, [data?.data.tasksByDate]);
+
+  // 周视图日期数组（周一到周日）
+  const weekDates = useMemo(
+    () => (data?.data.dates || []).map((d) => d.date),
+    [data?.data.dates]
+  );
+
+  // 计算跨天任务长条布局（周视图只有一行，跨周任务截断为片段）
+  const spanLayout = useMemo(
+    () => computeSpanLayout(data?.data.tasksByDate || {}, weekDates, MAX_SPAN_LANES),
+    [data?.data.tasksByDate, weekDates]
+  );
+
+  // 点击长条 - 打开任务编辑表单
+  const handleSpanClick = (taskId: string) => {
+    const task = allTasks.find((t: TaskItem) => t.id === taskId);
+    if (task) handleEdit(task);
+  };
 
   // 点击统计数字
   const handleStatClick = (type: 'total' | 'completed' | 'pending') => {
@@ -433,46 +479,65 @@ export function WeekView() {
     const { active, over } = event;
     setActiveTask(null);
 
-    if (over && active.id !== over.id) {
-      const taskId = active.id as string;
-      const newDate = over.id as string;
+    if (!over || active.id === over.id) return;
 
-      // 更新任务的 dueDate 和 startDate
-      // 如果是单天任务，同时更新 startDate 和 dueDate
-      // 如果是跨天任务，只更新 dueDate
-      const allTasks = Object.values(data?.data.tasksByDate || {}).flat();
-      const task = allTasks.find((t: TaskItem) => t.id === taskId);
+    const taskId = active.id as string;
 
-      if (task) {
-        // 比较日期部分（需将 UTC 转换为本地时间）
-        const getDateLocal = (iso: string) => {
-          const d = new Date(iso);
-          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        };
-        const taskStartDate = getDateLocal(task.startDate);
-        const taskDueDate = getDateLocal(task.dueDate);
-        const isSameDay = taskStartDate === taskDueDate;
-
-        // 提取时间部分（从 UTC ISO 字符串）
-        const dueTime = task.dueDate.includes('T') ? task.dueDate.split('T')[1] : '23:59:59.000Z';
-        const startTime = task.startDate.includes('T') ? task.startDate.split('T')[1] : '00:00:00.000Z';
-
-        // 构建新的日期时间（本地时间转 UTC）
-        const combineDateTime = (dateStr: string, timeStr: string) => {
-          return new Date(`${dateStr}T${timeStr}`).toISOString();
-        };
-        const newDueDate = combineDateTime(newDate, dueTime.slice(0, 5)); // 取 HH:mm
-        const newStartDate = isSameDay ? combineDateTime(newDate, startTime.slice(0, 5)) : task.startDate;
-
-        updateMutation.mutate({
-          id: taskId,
-          data: {
-            dueDate: newDueDate,
-            // 如果是单天任务，同时更新 startDate
-            ...(isSameDay && { startDate: newStartDate }),
-          },
-        });
+    // over 可能是日期列（droppable id = 日期）也可能是任务卡片（sortable id = 任务 id）
+    // 修复：原实现直接把 over.id 当作日期，拖到任务卡片上时会产生 Invalid Date
+    const validDates = new Set((data?.data.dates || []).map((d) => d.date));
+    const overData = over.data.current as { date?: string } | undefined;
+    let newDate: string | undefined;
+    if (overData?.date && validDates.has(overData.date)) {
+      newDate = overData.date;
+    } else if (validDates.has(over.id as string)) {
+      newDate = over.id as string;
+    } else {
+      // over 是任务卡片时，取该任务所在的日期列
+      for (const [date, tasks] of Object.entries(data?.data.tasksByDate || {})) {
+        if ((tasks as TaskItem[]).some((task) => task.id === over.id)) {
+          newDate = date;
+          break;
+        }
       }
+    }
+    if (!newDate || !validDates.has(newDate)) return;
+
+    // 更新任务的 dueDate 和 startDate
+    // 如果是单天任务，同时更新 startDate 和 dueDate
+    // 如果是跨天任务，只更新 dueDate
+    const allTasksInWeek = Object.values(data?.data.tasksByDate || {}).flat() as TaskItem[];
+    const task = allTasksInWeek.find((t: TaskItem) => t.id === taskId);
+
+    if (task) {
+      // 比较日期部分（需将 UTC 转换为本地时间）
+      const getDateLocal = (iso: string) => {
+        const d = new Date(iso);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      };
+      const taskStartDate = getDateLocal(task.startDate);
+      const taskDueDate = getDateLocal(task.dueDate);
+      const isSameDay = taskStartDate === taskDueDate;
+
+      // 提取时间部分（从 UTC ISO 字符串）
+      const dueTime = task.dueDate.includes('T') ? task.dueDate.split('T')[1] : '23:59:59.000Z';
+      const startTime = task.startDate.includes('T') ? task.startDate.split('T')[1] : '00:00:00.000Z';
+
+      // 构建新的日期时间（本地时间转 UTC）
+      const combineDateTime = (dateStr: string, timeStr: string) => {
+        return new Date(`${dateStr}T${timeStr}`).toISOString();
+      };
+      const newDueDate = combineDateTime(newDate, dueTime.slice(0, 5)); // 取 HH:mm
+      const newStartDate = isSameDay ? combineDateTime(newDate, startTime.slice(0, 5)) : task.startDate;
+
+      updateMutation.mutate({
+        id: taskId,
+        data: {
+          dueDate: newDueDate,
+          // 如果是单天任务，同时更新 startDate
+          ...(isSameDay && { startDate: newStartDate }),
+        },
+      });
     }
   };
 
@@ -591,41 +656,55 @@ export function WeekView() {
       >
         {/* 周视图网格 - 移动端支持横向滚动 */}
         <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0 pb-2">
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 min-w-[700px] sm:min-w-0">
-            {/* 星期头部 */}
-            {DAY_NAMES.map((day, index) => (
-              <div
-                key={day}
-                className={cn(
-                  'text-center text-xs sm:text-sm font-medium py-2',
-                  index >= 5 ? 'text-red-500' : 'text-muted-foreground'
-                )}
-              >
-                {day}
-              </div>
-            ))}
+          <div ref={weekGridRef} className="relative min-w-[700px] sm:min-w-0">
+            <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5 min-w-[700px] sm:min-w-0">
+              {/* 星期头部 */}
+              {DAY_NAMES.map((day, index) => (
+                <div
+                  key={day}
+                  className={cn(
+                    'text-center text-xs sm:text-sm font-medium py-2',
+                    index >= 5 ? 'text-red-500' : 'text-muted-foreground'
+                  )}
+                >
+                  {day}
+                </div>
+              ))}
 
-            {/* 日期列 */}
-            {data?.data.dates.map((dateInfo) => {
-              const dayTasks = (data.data.tasksByDate[dateInfo.date] || []) as TaskItem[];
-              const isToday = dateInfo.date === today;
+              {/* 日期列 */}
+              {data?.data.dates.map((dateInfo) => {
+                const dayTasks = (
+                  (data.data.tasksByDate[dateInfo.date] || []) as TaskItem[]
+                ).filter((task) => !spanLayout.spannedTaskIds.has(task.id));
+                const isToday = dateInfo.date === today;
 
-              return (
-                <DateColumn
-                  key={dateInfo.date}
-                  dateInfo={dateInfo}
-                  tasks={dayTasks}
-                  isToday={isToday}
-                  onDateClick={handleDateClick}
-                  onCreateTask={handleCreateTask}
-                  onEditTask={handleEdit}
-                  onToggleTask={handleToggle}
-                  today={today}
-                  addTaskText={t('view.addTask')}
-                  dropHereText={t('view.dropHere')}
-                />
-              );
-            })}
+                return (
+                  <DateColumn
+                    key={dateInfo.date}
+                    dateInfo={dateInfo}
+                    tasks={dayTasks}
+                    isToday={isToday}
+                    reservedLanes={spanLayout.cellLaneCounts[dateInfo.date] || 0}
+                    onDateClick={handleDateClick}
+                    onCreateTask={handleCreateTask}
+                    onEditTask={handleEdit}
+                    onToggleTask={handleToggle}
+                    today={today}
+                    addTaskText={t('view.addTask')}
+                    dropHereText={t('view.dropHere')}
+                  />
+                );
+              })}
+            </div>
+
+            {/* 跨天任务长条覆盖层 */}
+            <TaskSpanLayer
+              containerRef={weekGridRef}
+              segments={spanLayout.segments}
+              gridDates={weekDates}
+              onTaskClick={handleSpanClick}
+              onToggle={handleToggle}
+            />
           </div>
         </div>
 

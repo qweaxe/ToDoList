@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { format, isToday, isWeekend as checkIsWeekend } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
-import { formatDate } from '@/lib/date-utils';
+import { SPAN_LANE_HEIGHT } from '@/lib/cross-day-utils';
 
 interface Task {
   id: string;
@@ -19,6 +19,8 @@ interface Task {
 
 interface CalendarCellProps {
   date: Date;
+  /** 日期字符串（YYYY-MM-DD），作为跨天长条层的测量锚点 */
+  dateStr: string;
   isCurrentMonth: boolean;
   tasks: Task[];
   holiday?: {
@@ -26,6 +28,8 @@ interface CalendarCellProps {
     isHoliday: boolean;
   };
   maxVisibleTasks?: number;
+  /** 需为跨天长条预留的行数（0 表示无长条经过该格子） */
+  reservedLanes?: number;
   onClick?: () => void;
   onTaskClick?: (taskId: string) => void;
   onMoreClick?: () => void;
@@ -41,10 +45,12 @@ function getTaskColor(level?: { name: string; value: number } | null) {
 
 export function CalendarCell({
   date,
+  dateStr,
   isCurrentMonth,
   tasks,
   holiday,
   maxVisibleTasks = 4,
+  reservedLanes = 0,
   onClick,
   onTaskClick,
   onMoreClick,
@@ -76,6 +82,7 @@ export function CalendarCell({
 
   return (
     <div
+      data-cell-date={dateStr}
       className={cn(
         'min-w-[68px] min-h-[80px] sm:min-w-0 sm:min-h-[90px] lg:min-h-[120px] p-2 sm:p-2.5 border rounded-lg cursor-pointer transition-colors',
         'hover:bg-muted/50 hover:border-primary/50',
@@ -115,6 +122,15 @@ export function CalendarCell({
           </span>
         )}
       </div>
+
+      {/* 跨天长条占位区（长条层绝对定位渲染于此） */}
+      {reservedLanes > 0 && (
+        <div
+          data-cell-span-area={dateStr}
+          style={{ height: reservedLanes * SPAN_LANE_HEIGHT + 2 }}
+          aria-hidden="true"
+        />
+      )}
 
       {/* 任务列表 - 支持滚动查看更多 */}
       {tasks.length > 0 && (

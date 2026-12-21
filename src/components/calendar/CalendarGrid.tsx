@@ -1,21 +1,29 @@
 'use client';
 
-import { useMemo } from 'react';
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameMonth, isSameDay } from 'date-fns';
-import { zhCN, enUS } from 'date-fns/locale';
-import { useTranslations, useLocale } from 'next-intl';
+import { useMemo, useRef } from 'react';
+import { startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, isSameMonth } from 'date-fns';
+import { useTranslations } from 'next-intl';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CalendarCell } from './CalendarCell';
-import { formatDate, isTodayDate, isWeekend } from '@/lib/date-utils';
+import { TaskSpanLayer } from './TaskSpanLayer';
+import { formatDate } from '@/lib/date-utils';
+import { computeSpanLayout } from '@/lib/cross-day-utils';
 
 interface Task {
   id: string;
   title: string;
   status: string;
+  startDate: string;
+  dueDate: string;
   level?: {
     id: string;
     name: string;
     value: number;
+  } | null;
+  category?: {
+    id: string;
+    name: string;
+    emoji?: string | null;
   } | null;
 }
 
@@ -31,6 +39,9 @@ interface CalendarGridProps {
   maxVisibleTasks?: number;
 }
 
+// 每行最多显示的跨天长条行数，超出的任务退回格子内常规显示
+const MAX_SPAN_LANES = 3;
+
 export function CalendarGrid({
   year,
   month,
@@ -43,8 +54,7 @@ export function CalendarGrid({
   maxVisibleTasks = 4,
 }: CalendarGridProps) {
   const t = useTranslations();
-  const locale = useLocale();
-  const dateFnsLocale = locale === 'zh' ? zhCN : enUS;
+  const gridWrapperRef = useRef<HTMLDivElement>(null);
 
   // 获取日历网格日期 (7x6 = 42天)
   const calendarDates = useMemo(() => {
@@ -63,6 +73,15 @@ export function CalendarGrid({
 
     return dates;
   }, [year, month]);
+
+  // 网格日期字符串数组（与格子一一对应）
+  const gridDates = useMemo(() => calendarDates.map((date) => formatDate(date)), [calendarDates]);
+
+  // 计算跨天任务长条布局（加载中也需要调用，保持 hooks 顺序稳定）
+  const spanLayout = useMemo(
+    () => computeSpanLayout(tasks, gridDates, MAX_SPAN_LANES),
+    [tasks, gridDates]
+  );
 
   // 当前月份的Date对象
   const currentMonth = useMemo(() => new Date(year, month - 1, 1), [year, month]);
@@ -127,26 +146,40 @@ export function CalendarGrid({
 
       {/* 日历网格 - 移动端支持横向滚动 */}
       <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0 pb-2">
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2 min-w-[490px] sm:min-w-0">
-          {calendarDates.map((date, index) => {
-            const dateStr = formatDate(date);
-            const dayTasks = tasks[dateStr] || [];
-            const holiday = holidays?.[dateStr];
+        <div ref={gridWrapperRef} className="relative min-w-[490px] sm:min-w-0">
+          <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+            {calendarDates.map((date, index) => {
+              const dateStr = gridDates[index];
+              const dayTasks = (tasks[dateStr] || []).filter(
+                (task) => !spanLayout.spannedTaskIds.has(task.id)
+              );
+              const holiday = holidays?.[dateStr];
 
-            return (
-              <CalendarCell
-                key={index}
-                date={date}
-                isCurrentMonth={isInCurrentMonth(date)}
-                tasks={dayTasks}
-                holiday={holiday}
-                maxVisibleTasks={maxVisibleTasks}
-                onClick={() => onDateClick?.(dateStr)}
-                onTaskClick={onTaskClick}
-                onMoreClick={() => onMoreClick?.(dateStr)}
-              />
-            );
-          })}
+              return (
+                <CalendarCell
+                  key={index}
+                  date={date}
+                  dateStr={dateStr}
+                  isCurrentMonth={isInCurrentMonth(date)}
+                  tasks={dayTasks}
+                  holiday={holiday}
+                  maxVisibleTasks={maxVisibleTasks}
+                  reservedLanes={spanLayout.cellLaneCounts[dateStr] || 0}
+                  onClick={() => onDateClick?.(dateStr)}
+                  onTaskClick={onTaskClick}
+                  onMoreClick={() => onMoreClick?.(dateStr)}
+                />
+              );
+            })}
+          </div>
+
+          {/* 跨天任务长条覆盖层 */}
+          <TaskSpanLayer
+            containerRef={gridWrapperRef}
+            segments={spanLayout.segments}
+            gridDates={gridDates}
+            onTaskClick={onTaskClick}
+          />
         </div>
       </div>
     </div>
