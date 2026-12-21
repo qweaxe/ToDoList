@@ -143,6 +143,13 @@ export class PiPManager {
     }
   }
 
+  // 语言切换时更新 PiP 窗口文案
+  sendStringsUpdate(strings: PipStrings) {
+    if (this.syncChannel && this.isOpen()) {
+      this.syncChannel.sendToPip({ type: 'STRINGS_UPDATE', strings });
+    }
+  }
+
   // 聚焦 PiP 窗口（供置顶按钮调用）
   focusPipWindow() {
     if (this.pipWindow && !this.pipWindow.closed) {

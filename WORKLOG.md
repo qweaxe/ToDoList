@@ -3447,3 +3447,17 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 - src/components/task/TaskDetailDialog.tsx - 新增 initialEditing prop + 自动进入编辑 effect
 - src/components/layout/MainLayout.tsx - PiP 对话框传 initialEditing={true}
 - src/components/pip/PiPManager.ts - OPEN_TASK_DETAIL 时 window.focus() 前置主窗口
+
+## 2026-12-21: PiP 语言切换实时生效
+
+### 改动内容
+- 问题：切换语言时悬浮窗文案不更新，必须关闭重开才生效。原因：PipStrings 仅在 openPipWindow 时一次性注入
+- 实现动态更新：新增 STRINGS_UPDATE 消息（MainToPip），FloatTodoButton 监听 locale 变化（语言切换为路由级跳转，React 树保持、组件不卸载），PiP 窗口开着时推送新文案
+- PiPMiniApp 重构：init 拆分为一次性部分（CSS 注入/消息监听注册）与可重复的 buildUI（构建 header/统计/任务列表/添加栏），STRINGS_UPDATE 到达时更新 strings 后重建 UI 并重渲染任务列表（任务数据与展开状态保留）
+- setDate 空日期兜底显示今天（避免 Invalid Date 渲染 NaN月NaN日）
+
+### 修改的文件
+- src/components/pip/pip-types.ts - MainToPipMessage 新增 STRINGS_UPDATE
+- src/components/pip/PiPMiniApp.ts - init 拆分 buildUI；STRINGS_UPDATE 处理；setDate 空串兜底
+- src/components/pip/PiPManager.ts - 新增 sendStringsUpdate
+- src/components/pip/FloatTodoButton.tsx - buildPipStrings 提取；useEffect 监听 locale 变化推送

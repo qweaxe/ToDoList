@@ -43,17 +43,88 @@ export class PiPMiniApp {
 
     // 应用当前 locale 的文案
     if (strings) this.strings = strings;
-    const s = this.strings;
 
     // 应用初始主题
     if (initialIsDark) {
       doc.documentElement.classList.add('dark');
     }
 
-    // 注入 CSS
+    // 注入 CSS（仅一次）
     const styleEl = doc.createElement('style');
     styleEl.textContent = pipStyles;
     doc.head.appendChild(styleEl);
+
+    // 构建 UI（语言切换时可重复调用重建）
+    this.buildUI();
+
+    // 注册 broadcast 消息处理器（仅一次）
+    this.syncChannel.onMessage((message) => {
+      switch (message.type) {
+        case 'INIT':
+          this.tasks = message.tasks;
+          this.categories = message.categories;
+          this.levels = message.levels;
+          this.date = message.date;
+          this.isLoading = false;
+          if (message.isDark !== undefined) {
+            this.applyTheme(message.isDark);
+          }
+          this.setDate(this.date);
+          this.renderCategoryOptions();
+          this.renderLevelOptions();
+          this.render();
+          break;
+        case 'DATA_REFRESH':
+          this.tasks = message.tasks;
+          this.categories = message.categories;
+          this.levels = message.levels;
+          this.isLoading = false;
+          this.renderCategoryOptions();
+          this.renderLevelOptions();
+          this.render();
+          break;
+        case 'STRINGS_UPDATE':
+          // 用户切换语言：更新文案并重建 UI（任务数据保留）
+          this.strings = message.strings;
+          this.buildUI();
+          this.renderCategoryOptions();
+          this.renderLevelOptions();
+          this.render();
+          break;
+        case 'TASK_TOGGLE':
+          if ('newStatus' in message) {
+            this.handleToggleFromMain(message.taskId, message.newStatus as string);
+          }
+          break;
+        case 'TASK_CREATED':
+          if ('task' in message) {
+            this.tasks.push(message.task as PipTaskItem);
+            this.render();
+          }
+          break;
+        case 'THEME_CHANGE':
+          this.applyTheme(message.isDark);
+          break;
+        case 'PING':
+          this.syncChannel.sendToMain({ type: 'PONG' });
+          break;
+      }
+    });
+
+    // 通知主窗口 PiP 已准备好接收数据
+    this.syncChannel.sendToMain({ type: 'PIP_READY' });
+
+    // 同时直接 fetch API 获取数据（作为备份）
+    this.fetchDailyTodos();
+
+    // 显示加载状态
+    this.renderLoading();
+  }
+
+  // 构建 UI（header/统计/任务列表/添加栏），语言切换时重建
+  private buildUI() {
+    const doc = this.pipWindow.document;
+    const s = this.strings;
 
     // 设置标题
     doc.title = s.title;
@@ -122,7 +193,6 @@ export class PiPMiniApp {
     this.categorySelectEl = doc.getElementById('pip-category-select') as HTMLSelectElement | null;
     this.levelSelectEl = doc.getElementById('pip-level-select') as HTMLSelectElement | null;
     this.pinBtnEl = doc.getElementById('pip-pin-btn') as HTMLButtonElement;
-    const dateEl = doc.getElementById('pip-date');
 
     // 绑定置顶按钮
     this.pinBtnEl?.addEventListener('click', () => this.handlePinToggle());
@@ -137,64 +207,7 @@ export class PiPMiniApp {
     });
 
     // 设置日期显示
-    if (dateEl) {
-      dateEl.textContent = this.date || this.formatDate(new Date());
-    }
-
-    // 注册 broadcast 消息处理器
-    this.syncChannel.onMessage((message) => {
-      switch (message.type) {
-        case 'INIT':
-          this.tasks = message.tasks;
-          this.categories = message.categories;
-          this.levels = message.levels;
-          this.date = message.date;
-          this.isLoading = false;
-          if (message.isDark !== undefined) {
-            this.applyTheme(message.isDark);
-          }
-          if (dateEl) dateEl.textContent = this.formatDateFromString(message.date);
-          this.renderCategoryOptions();
-          this.renderLevelOptions();
-          this.render();
-          break;
-        case 'DATA_REFRESH':
-          this.tasks = message.tasks;
-          this.categories = message.categories;
-          this.levels = message.levels;
-          this.isLoading = false;
-          this.renderCategoryOptions();
-          this.renderLevelOptions();
-          this.render();
-          break;
-        case 'TASK_TOGGLE':
-          if ('newStatus' in message) {
-            this.handleToggleFromMain(message.taskId, message.newStatus as string);
-          }
-          break;
-        case 'TASK_CREATED':
-          if ('task' in message) {
-            this.tasks.push(message.task as PipTaskItem);
-            this.render();
-          }
-          break;
-        case 'THEME_CHANGE':
-          this.applyTheme(message.isDark);
-          break;
-        case 'PING':
-          this.syncChannel.sendToMain({ type: 'PONG' });
-          break;
-      }
-    });
-
-    // 通知主窗口 PiP 已准备好接收数据
-    this.syncChannel.sendToMain({ type: 'PIP_READY' });
-
-    // 同时直接 fetch API 获取数据（作为备份）
-    this.fetchDailyTodos();
-
-    // 显示加载状态
-    this.renderLoading();
+    this.setDate(this.date);
   }
 
   // 应用主题
@@ -232,7 +245,9 @@ export class PiPMiniApp {
   setDate(date: string) {
     this.date = date;
     const dateEl = this.pipWindow.document.getElementById('pip-date');
-    if (dateEl) dateEl.textContent = this.formatDateFromString(date);
+    if (dateEl) {
+      dateEl.textContent = date ? this.formatDateFromString(date) : this.formatDate(new Date());
+    }
   }
 
   // 更新分类下拉选项

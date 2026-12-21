@@ -37,6 +37,7 @@ export type MainToPipMessage =
   | { type: 'TASK_TOGGLE'; taskId: string; newStatus: string }
   | { type: 'TASK_CREATED'; task: PipTaskItem }
   | { type: 'DATA_REFRESH'; tasks: PipTaskItem[]; categories: PipCategory[]; levels: PipLevel[] }
+  | { type: 'STRINGS_UPDATE'; strings: PipStrings }
   | { type: 'THEME_CHANGE'; isDark: boolean }
   | { type: 'PING' };
 

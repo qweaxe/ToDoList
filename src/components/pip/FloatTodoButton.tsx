@@ -26,6 +26,24 @@ function levelToPipLevel(level: { id: string; name: string; value: number }): Pi
   return { id: level.id, name: level.name, value: level.value };
 }
 
+// 按当前语言构造 PiP 窗口文案
+function buildPipStrings(t: ReturnType<typeof useTranslations>, locale: string): PipStrings {
+  return {
+    title: t('windowTitle'),
+    pinToggle: t('pinToggle'),
+    addPlaceholder: t('addPlaceholder'),
+    add: t('add'),
+    category: t('category'),
+    priority: t('priority'),
+    noTasks: t('noTasks'),
+    pending: t('pending'),
+    done: t('done'),
+    edit: t('edit'),
+    delete: t('delete'),
+    locale: locale === 'zh' ? 'zh' : 'en',
+  };
+}
+
 // 悬浮待办按钮 - 触发 PiP 窗口或回退浮动面板
 export function FloatTodoButton() {
   const t = useTranslations('pip');
@@ -72,20 +90,7 @@ export function FloatTodoButton() {
     const levels = levelsData?.data?.map(levelToPipLevel) ?? [];
 
     // 按当前语言构造 PiP 窗口文案
-    const pipStrings: PipStrings = {
-      title: t('windowTitle'),
-      pinToggle: t('pinToggle'),
-      addPlaceholder: t('addPlaceholder'),
-      add: t('add'),
-      category: t('category'),
-      priority: t('priority'),
-      noTasks: t('noTasks'),
-      pending: t('pending'),
-      done: t('done'),
-      edit: t('edit'),
-      delete: t('delete'),
-      locale: locale === 'zh' ? 'zh' : 'en',
-    };
+    const pipStrings = buildPipStrings(t, locale);
 
     const manager = getPipManager();
     const success = await manager.openPipWindow(
@@ -121,6 +126,14 @@ export function FloatTodoButton() {
 
     manager.sendDataRefresh(tasks, categories, levels);
   }, [dailyData, categoriesData, levelsData, pipWindowOpen, isPipSupported]);
+
+  // 语言切换时，若 PiP 窗口开着，动态更新其文案（无需关闭重开）
+  useEffect(() => {
+    if (!pipWindowOpen || !isPipSupported) return;
+    const manager = getPipManager();
+    if (!manager.isOpen()) return;
+    manager.sendStringsUpdate(buildPipStrings(t, locale));
+  }, [locale, pipWindowOpen, isPipSupported, t]);
 
   // 主窗口刷新时确保 PiP 状态同步
   useEffect(() => {
