@@ -3433,3 +3433,17 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 - src/components/pip/pip-styles.ts - 任务行 hover 操作按钮样式（.pip-task-actions 默认透明、hover 显示）
 - src/components/layout/MainLayout.tsx - 监听 pip:open-task-detail 事件并挂载 TaskDetailDialog
 - messages/zh.json / messages/en.json - pip 命名空间新增 8 个文案 key
+
+## 2026-12-21: PiP 深度编辑直达编辑态 + 子任务字段名修复 + 主窗口前置
+
+### 改动内容
+- Bug 修复（子任务勾选仍回弹的第二层根因）：PiP 的 PUT 请求体字段 subtaskId 与 API zod schema 的 subTaskId 大小写不匹配 → parse 抛错 → 500 → 乐观更新被回滚。改为 subTaskId 后与主窗口 useUpdateSubTask 完全一致
+- 深度编辑直达编辑态：TaskDetailDialog 新增 initialEditing prop，任务数据加载完成后自动调用 startEditing()（effect 置于 early return 之前保证 Hook 顺序），PiP 跳转不再先看详情再点右上角
+- 主窗口前置：OPEN_TASK_DETAIL 处理时调用 window.focus()，主窗口被遮挡/后台标签时拉回前台（浏览器安全限制：JS 无法恢复已最小化窗口，最小化场景需先恢复窗口）
+- autoEditApplied 单次触发标记：用户取消编辑后不会被再次强制拉入编辑模式
+
+### 修改的文件
+- src/components/pip/PiPMiniApp.ts - PUT 请求体 subtaskId → subTaskId
+- src/components/task/TaskDetailDialog.tsx - 新增 initialEditing prop + 自动进入编辑 effect
+- src/components/layout/MainLayout.tsx - PiP 对话框传 initialEditing={true}
+- src/components/pip/PiPManager.ts - OPEN_TASK_DETAIL 时 window.focus() 前置主窗口

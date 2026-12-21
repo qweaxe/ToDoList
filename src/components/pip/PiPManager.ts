@@ -284,6 +284,9 @@ export class PiPManager {
             window.dispatchEvent(new CustomEvent('pip:open-task-detail', {
               detail: { taskId: message.taskId },
             }));
+            // 将主窗口拉回前台（被其他窗口遮挡/后台标签页时有效；
+            // 浏览器安全限制：JS 无法恢复已最小化的窗口）
+            window.focus();
           }
           break;
         case 'PONG':

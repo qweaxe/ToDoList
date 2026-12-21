@@ -52,11 +52,12 @@ export function MainLayout({ children }: MainLayoutProps) {
       <FloatTodoButton />
       {/* 通知权限提示 */}
       <NotificationPermissionPrompt />
-      {/* PiP 悬浮窗跳转的深度编辑对话框 */}
+      {/* PiP 悬浮窗跳转的深度编辑对话框（直接进入编辑模式） */}
       {pipDetailTaskId && (
         <TaskDetailDialog
           open={!!pipDetailTaskId}
           taskId={pipDetailTaskId}
+          initialEditing={true}
           onClose={() => setPipDetailTaskId(null)}
         />
       )}

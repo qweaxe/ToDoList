@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { format, parseISO } from 'date-fns';
 import { zhCN, enUS } from 'date-fns/locale';
 import { useTranslations, useLocale } from 'next-intl';
@@ -70,6 +70,8 @@ interface TaskDetailDialogProps {
   onClose: () => void;
   taskId: string | null;
   onDeleted?: () => void;
+  /** 打开时直接进入编辑模式（PiP 悬浮窗跳转深度编辑场景） */
+  initialEditing?: boolean;
 }
 
 // 解析子任务
@@ -87,11 +89,13 @@ export function TaskDetailDialog({
   onClose,
   taskId,
   onDeleted,
+  initialEditing,
 }: TaskDetailDialogProps) {
   const t = useTranslations('taskDetail');
   const locale = useLocale();
   const dateFnsLocale = locale === 'zh' ? zhCN : enUS;
   const [isEditing, setIsEditing] = useState(false);
+  const [autoEditApplied, setAutoEditApplied] = useState(false);
   const [editTitle, setEditTitle] = useState('');
   const [editDescription, setEditDescription] = useState('');
   const [editStartDate, setEditStartDate] = useState('');
@@ -281,18 +285,6 @@ export function TaskDetailDialog({
     setEditSubTasks(editSubTasks.filter((st) => st.id !== subTaskId));
   };
 
-  if (!open || !taskId) return null;
-
-  const isCompleted = task?.status === 'completed';
-  // 只有预计耗时 >= 1天（1440分钟）才显示跨天标记
-  // 未设置 estimatedDuration 时，不显示跨天标记
-  const isCrossDay = (task?.estimatedDuration ?? null) !== null && (task?.estimatedDuration ?? 0) >= 1440;
-  const completedSubTasks = parsedSubTasks.filter((st) => st.isDone).length;
-  const subTaskProgress =
-    parsedSubTasks.length > 0
-      ? Math.round((completedSubTasks / parsedSubTasks.length) * 100)
-      : 0;
-
   // 开始编辑时初始化编辑状态
   const startEditing = () => {
     if (task) {
@@ -310,6 +302,27 @@ export function TaskDetailDialog({
       setIsEditing(true);
     }
   };
+
+  // PiP 深度编辑场景：任务数据加载完成后自动进入编辑模式（只自动触发一次）
+  // 必须位于 early return 之前以保证 Hook 顺序稳定
+  useEffect(() => {
+    if (initialEditing && open && task && !isEditing && !autoEditApplied) {
+      startEditing();
+      setAutoEditApplied(true);
+    }
+  }, [initialEditing, open, task, isEditing, autoEditApplied, parsedSubTasks]);
+
+  if (!open || !taskId) return null;
+
+  const isCompleted = task?.status === 'completed';
+  // 只有预计耗时 >= 1天（1440分钟）才显示跨天标记
+  // 未设置 estimatedDuration 时，不显示跨天标记
+  const isCrossDay = (task?.estimatedDuration ?? null) !== null && (task?.estimatedDuration ?? 0) >= 1440;
+  const completedSubTasks = parsedSubTasks.filter((st) => st.isDone).length;
+  const subTaskProgress =
+    parsedSubTasks.length > 0
+      ? Math.round((completedSubTasks / parsedSubTasks.length) * 100)
+      : 0;
 
   return (
     <Dialog open={open} onOpenChange={(o) => {

@@ -495,7 +495,8 @@ export class PiPMiniApp {
       const res = await apiFetch(`/api/todos/${taskId}/subtask`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subtaskId, isDone: isChecked }),
+        // 注意：接口 schema 字段为 subTaskId（大写 T），与主窗口 useUpdateSubTask 保持一致
+        body: JSON.stringify({ subTaskId: subtaskId, isDone: isChecked }),
       });
       if (!res.ok) {
         subtask.isDone = !isChecked;
