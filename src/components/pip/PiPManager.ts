@@ -88,8 +88,9 @@ export class PiPManager {
       // 设置主窗口侧的消息处理器
       this.setupMainWindowSync();
 
-      // 创建并初始化迷你应用
-      this.miniApp = new PiPMiniApp(this.pipWindow, this.syncChannel);
+      // 创建并初始化迷你应用（PiPMiniApp 内部创建自己的 BroadcastChannel 实例，
+      // 与主窗口侧实例互通：BroadcastChannel 不会把消息投递给发送方自己的实例）
+      this.miniApp = new PiPMiniApp(this.pipWindow);
       this.miniApp.setDate(date);
       this.miniApp.init(isDark);
 
@@ -308,6 +309,10 @@ export class PiPManager {
     if (this.syncChannel) {
       this.syncChannel.close();
       this.syncChannel = null;
+    }
+    // 确保物理关闭 PiP 窗口，避免留下失去同步的“僵尸窗口”
+    if (this.pipWindow && !this.pipWindow.closed) {
+      this.pipWindow.close();
     }
     this.pipWindow = null;
     this.queryClient = null;

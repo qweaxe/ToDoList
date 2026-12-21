@@ -3401,3 +3401,17 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 - 行为影响评估：除 use-todos 回滚 bug 修复（回滚现在真正生效）外，其余均为纯类型层面修复，不改变运行时行为；线上回归重点：任务切换完成状态失败时的回滚、登录/注册、PiP 悬浮窗、时间记录编辑
 
 
+
+## 2026-12-21: 修复 PiP 悬浮窗三大同步/交互 Bug
+
+### 改动内容
+- 根因：PiPManager 与 PiPMiniApp 共享同一个 PipSyncChannel（BroadcastChannel）实例，而 BroadcastChannel 不会把消息投递给发送方自己的实例——所有跨窗口消息（PING 心跳/TASK_CREATED/TASK_TOGGLE/DATA_REFRESH）全部静默丢失
+- 问题 1（主界面不同步）：心跳 PING 无人应答 → 15 秒后误判 PiP 已死 → cleanup 关闭 channel；之后 PiP 内创建任务 API 成功但 sendToMain 抛异常，输入内容被恢复（且会重复创建），主界面需刷新。修复：PiPMiniApp 自建独立 PipSyncChannel 实例（同源双实例互通），消息链路全部打通
+- 问题 2（无法展开子任务）：误判 cleanup 后 miniApp.destroy() 把 DOM 引用置 null，点击任务标题展开时 taskListEl 已为 null；且 PiP 窗口未被物理关闭成为僵尸窗口。修复：cleanup 时同步 close pipWindow；新增 expandedTaskIds 集合，render 重建 DOM 后保持展开状态
+- 问题 3（无法点击子任务完成）：同僵尸窗口根因；另修复 fetchDailyTodos 使用 UTC 日期导致东八区 0-8 点查询错误日期的问题（改用 localDateString）
+- 焦点抢夺：handleCreateTask 完成后无条件 focus()，用户切到其他窗口（如终端）打字时被 API 返回后的 focus 抢回。修复：仅当 PiP 窗口仍持有焦点时才归还焦点，支持连续快速添加且不打断其他窗口
+- 注：build 需 NODE_OPTIONS=--max-old-space-size=8192（Node 默认堆在 lint+类型检查阶段 OOM，与代码无关）
+
+### 修改的文件
+- src/components/pip/PiPMiniApp.ts - 自建独立同步通道实例；expandedTaskIds 展开状态保持；hasFocus 焦点判断；localDateString 本地日期；destroy 关闭通道
+- src/components/pip/PiPManager.ts - new PiPMiniApp 不再传共享通道；cleanup 物理关闭 PiP 窗口防僵尸窗口

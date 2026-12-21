@@ -16,6 +16,8 @@ export class PiPMiniApp {
   private date: string = '';
   private isLoading: boolean = true;
   private isPinned: boolean = true;
+  /** 当前展开显示子任务的任务 id 集合（render 重建 DOM 后保持展开状态） */
+  private expandedTaskIds: Set<string> = new Set();
 
   // DOM 元素引用
   private taskListEl: HTMLElement | null = null;
@@ -26,9 +28,12 @@ export class PiPMiniApp {
   private levelSelectEl: HTMLSelectElement | null = null;
   private pinBtnEl: HTMLButtonElement | null = null;
 
-  constructor(pipWindow: Window, syncChannel: PipSyncChannel) {
+  constructor(pipWindow: Window) {
     this.pipWindow = pipWindow;
-    this.syncChannel = syncChannel;
+    // 独立的 BroadcastChannel 实例：
+    // BroadcastChannel 不会把消息投递给发送方自己的实例，
+    // 因此 PiP 侧必须持有与主窗口侧（PiPManager）不同的实例，双方才能互通。
+    this.syncChannel = new PipSyncChannel();
   }
 
   // 初始化迷你应用：注入样式、构建 DOM、绑定事件
@@ -293,10 +298,17 @@ export class PiPMiniApp {
     const taskTitles = this.taskListEl.querySelectorAll<HTMLElement>('.pip-task-title[data-task-id]');
     taskTitles.forEach(titleEl => {
       titleEl.addEventListener('click', () => {
+        if (!this.taskListEl) return;
         const taskId = titleEl.dataset.taskId!;
-        const subtaskList = this.taskListEl!.querySelector<HTMLElement>(`.pip-subtask-list[data-task-id="${taskId}"]`);
+        // 更新展开状态集合，render 重建 DOM 后仍保持
+        if (this.expandedTaskIds.has(taskId)) {
+          this.expandedTaskIds.delete(taskId);
+        } else {
+          this.expandedTaskIds.add(taskId);
+        }
+        const subtaskList = this.taskListEl.querySelector<HTMLElement>(`.pip-subtask-list[data-task-id="${taskId}"]`);
         if (subtaskList) {
-          subtaskList.style.display = subtaskList.style.display === 'none' ? 'block' : 'none';
+          subtaskList.style.display = this.expandedTaskIds.has(taskId) ? 'block' : 'none';
         }
       });
     });
@@ -321,7 +333,8 @@ export class PiPMiniApp {
 
     const hasSubTasks = task.subTasks && task.subTasks.length > 0;
     const subTaskIndicator = hasSubTasks ? `<span class="pip-subtask-indicator" data-task-id="${task.id}">${task.subTasks!.filter(s => s.isDone).length}/${task.subTasks!.length}</span>` : '';
-    const subTaskHtml = hasSubTasks ? `<div class="pip-subtask-list" data-task-id="${task.id}" style="display:none;">
+    const isExpanded = this.expandedTaskIds.has(task.id);
+    const subTaskHtml = hasSubTasks ? `<div class="pip-subtask-list" data-task-id="${task.id}" style="display:${isExpanded ? 'block' : 'none'};">
       ${task.subTasks!.map(st => `
         <div class="pip-subtask-item ${st.isDone ? 'done' : ''}">
           <input type="checkbox" class="pip-subtask-checkbox" data-task-id="${task.id}" data-subtask-id="${st.id}" ${st.isDone ? 'checked' : ''} />
@@ -485,12 +498,17 @@ export class PiPMiniApp {
     }
 
     this.addBtnEl.disabled = false;
-    this.addInputEl.focus();
+    // 仅当 PiP 窗口仍持有焦点时才把焦点还给输入框（支持连续快速添加）；
+    // 用户已切到其他窗口时绝不抢回焦点，避免打断其他窗口的输入
+    if (this.pipWindow.document.hasFocus()) {
+      this.addInputEl.focus();
+    }
   }
 
   // 直接从 API 获取当日任务数据
   private async fetchDailyTodos() {
-    const today = new Date().toISOString().split('T')[0];
+    // 使用本地日历日（而非 UTC 日期，避免东八区 0-8 点查到"昨天"）
+    const today = localDateString();
     try {
       const res = await apiFetch(`/api/todos/daily?date=${today}`);
       if (res.ok) {
@@ -581,6 +599,8 @@ export class PiPMiniApp {
 
   // 销毁迷你应用
   destroy() {
+    // 关闭 PiP 侧同步通道
+    this.syncChannel.close();
     this.taskListEl = null;
     this.statsEl = null;
     this.addInputEl = null;
