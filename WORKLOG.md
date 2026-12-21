@@ -3324,3 +3324,19 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 ### 验证
 - 本次改动文件 ESLint 0 错误；tsc 无新增错误（WeekView:566 为预存问题，经 git show HEAD 比对确认）；`bun run build` 生产构建通过
 - 手动验证建议：创建跨 2/3 天任务 -> 月历/周视图检查长条横跨与延续箭头 -> 点长条打开详情/编辑 -> 勾选切换完成 -> 拖拽列内任务到另一列检查改期 -> +N 弹窗检查当日任务
+
+## 2026-12-21: 修复跨天任务长条不渲染（时序 bug）
+
+### 问题
+- 用户反馈：月历/周视图占位生效（格内内容被下压）但长条一处都没渲染
+- 根因：React commit 冒泡顺序——子组件（TaskSpanLayer）的 useLayoutEffect 先于父级 host 元素（gridWrapper/weekGrid 的 div）ref attach 执行，首次挂载时 containerRef.current 为 null，measure() 空跑返回；且 ResizeObserver/resize 监听也因 container 为 null 未注册，之后没有任何机制再次触发测量，positioned 永远为空
+
+### 修复
+- TaskSpanLayer 的 layoutEffect 改为 setup() 模式：ref 为 null 时用 requestAnimationFrame 兜底（1-2 帧内等 ref attach 后）再测量并注册 ResizeObserver/resize 监听；cleanup 正确取消 rAF 与 observer
+- 复现与验证：jsdom（临时安装后已清理）完整渲染 CalendarGrid 复现该 bug（修复前长条 0，修复后 3 条全部渲染且坐标逐项核对正确）；算法单测（computeSpanLayout 35 格月历、3 跨天任务、3 lane）输出与视觉症状精确吻合
+
+### 修改的文件
+- `src/components/calendar/TaskSpanLayer.tsx` - setup() + rAF 兜底修复挂载时序；同步修复 observer 注册时机
+
+### 验证
+- 改动文件 ESLint 0 错误；`bun run build` 生产构建通过；jsdom 集成测试 3 条长条渲染正确（临时测试脚本已删除，jsdom 依赖已卸载并恢复 package.json/package-lock.json）

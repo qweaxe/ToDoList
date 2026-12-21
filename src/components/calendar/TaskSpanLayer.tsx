@@ -86,17 +86,34 @@ export function TaskSpanLayer({
   }, [containerRef, segments]);
 
   useIsomorphicLayoutEffect(() => {
-    measure();
-    const container = containerRef.current;
-    if (!container) return;
-    const observer = new ResizeObserver(() => measure());
-    observer.observe(container);
-    container.querySelectorAll<HTMLElement>('[data-cell-date]').forEach((el) => {
-      observer.observe(el);
-    });
+    let raf = 0;
+    let observer: ResizeObserver | null = null;
+
+    const setup = () => {
+      const container = containerRef.current;
+      if (!container) return false;
+      measure();
+      observer = new ResizeObserver(() => measure());
+      observer.observe(container);
+      container.querySelectorAll<HTMLElement>('[data-cell-date]').forEach((el) => {
+        observer!.observe(el);
+      });
+      return true;
+    };
+
+    // React 的 commit 冒泡顺序：子组件 layoutEffect 先于父级 host 元素 ref attach，
+    // 初次挂载时 containerRef.current 可能为 null，用 rAF 等待 attach 后再测量
+    if (!setup()) {
+      raf = requestAnimationFrame(() => {
+        if (!setup()) {
+          raf = requestAnimationFrame(setup);
+        }
+      });
+    }
     window.addEventListener('resize', measure);
     return () => {
-      observer.disconnect();
+      if (raf) cancelAnimationFrame(raf);
+      observer?.disconnect();
       window.removeEventListener('resize', measure);
     };
   }, [measure, containerRef]);
