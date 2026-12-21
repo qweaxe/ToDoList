@@ -285,6 +285,13 @@ export class PiPManager {
             this.queryClient.invalidateQueries({ queryKey: ['todos'] });
           }
           break;
+        case 'SUBTASK_UPDATED':
+          // PiP 窗口切换了子任务状态，invalidate 使主窗口同步
+          // （['todos'] 前缀匹配覆盖列表/单任务等全部查询）
+          if (this.queryClient && message.taskId) {
+            this.queryClient.invalidateQueries({ queryKey: ['todos'] });
+          }
+          break;
         case 'OPEN_TASK_DETAIL':
           // PiP 窗口请求深度编辑：通知主窗口打开任务详情对话框
           if (message.taskId) {

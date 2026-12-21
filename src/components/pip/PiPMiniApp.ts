@@ -253,7 +253,7 @@ export class PiPMiniApp {
   // 更新分类下拉选项
   private renderCategoryOptions() {
     if (!this.categorySelectEl) return;
-    let html = '<option value="">-- cat --</option>';
+    let html = `<option value="">${this.escapeHtml(this.strings.category)}</option>`;
     for (const cat of this.categories) {
       html += `<option value="${cat.id}">${cat.emoji || ''} ${cat.name}</option>`;
     }
@@ -263,7 +263,7 @@ export class PiPMiniApp {
   // 更新等级下拉选项
   private renderLevelOptions() {
     if (!this.levelSelectEl) return;
-    let html = '<option value="">-- pri --</option>';
+    let html = `<option value="">${this.escapeHtml(this.strings.priority)}</option>`;
     for (const level of this.levels) {
       html += `<option value="${level.id}">${level.name}</option>`;
     }
@@ -513,7 +513,19 @@ export class PiPMiniApp {
         // 注意：接口 schema 字段为 subTaskId（大写 T），与主窗口 useUpdateSubTask 保持一致
         body: JSON.stringify({ subTaskId: subtaskId, isDone: isChecked }),
       });
-      if (!res.ok) {
+      if (res.ok) {
+        // 全部子任务完成时接口会自动完成主任务，同步本地状态并通知主窗口
+        const result: any = await res.json().catch(() => null);
+        const serverStatus = result?.data?.status;
+        if (serverStatus && serverStatus !== task.status) {
+          const newStatus: 'pending' | 'completed' = serverStatus === 'completed' ? 'completed' : 'pending';
+          task.status = newStatus;
+          this.syncChannel.sendToMain({ type: 'TASK_TOGGLE', taskId, newStatus });
+        } else {
+          this.syncChannel.sendToMain({ type: 'SUBTASK_UPDATED', taskId });
+        }
+        this.render();
+      } else {
         subtask.isDone = !isChecked;
         this.render();
       }

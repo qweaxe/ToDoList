@@ -47,6 +47,7 @@ export type PipToMainMessage =
   | { type: 'TASK_TOGGLE'; taskId: string; newStatus: string }
   | { type: 'TASK_CREATED'; task: PipTaskItem }
   | { type: 'TASK_DELETED'; taskId: string }
+  | { type: 'SUBTASK_UPDATED'; taskId: string }
   | { type: 'OPEN_TASK_DETAIL'; taskId: string }
   | { type: 'PIP_CLOSED' }
   | { type: 'PONG' }

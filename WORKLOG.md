@@ -3461,3 +3461,15 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 - src/components/pip/PiPMiniApp.ts - init 拆分 buildUI；STRINGS_UPDATE 处理；setDate 空串兜底
 - src/components/pip/PiPManager.ts - 新增 sendStringsUpdate
 - src/components/pip/FloatTodoButton.tsx - buildPipStrings 提取；useEffect 监听 locale 变化推送
+
+## 2026-12-21: PiP 下拉占位文案国际化遗漏 + 子任务勾选主窗口同步
+
+### 改动内容
+- Bug 修复（下拉占位符仍显示 -- cat -- / -- pri --）：renderCategoryOptions/renderLevelOptions 重新生成 option 时硬编码英文占位符，INIT/DATA_REFRESH 到达后覆盖了 buildUI 的中文文案。改用 this.strings.category/priority
+- Bug 修复（PiP 勾选子任务主窗口不更新）：PiP 的 handleToggleSubTask 成功后未通知主窗口。新增 SUBTASK_UPDATED 消息 → manager invalidate ['todos']（前缀匹配覆盖列表/单任务全部查询）→ 主窗口自动 refetch
+- 增强（子任务全完成联动）：全部子任务完成时接口自动完成主任务，PiP 解析响应同步本地 status 并发送 TASK_TOGGLE，主任务在 PiP 列表移入已完成区、主窗口同步
+
+### 修改的文件
+- src/components/pip/PiPMiniApp.ts - 下拉占位符 i18n；SUBTASK_UPDATED 通知；子任务全完成联动
+- src/components/pip/PiPManager.ts - SUBTASK_UPDATED 处理（invalidate ['todos']）
+- src/components/pip/pip-types.ts - PipToMainMessage 新增 SUBTASK_UPDATED
