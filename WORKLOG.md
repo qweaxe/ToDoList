@@ -3473,3 +3473,15 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 - src/components/pip/PiPMiniApp.ts - 下拉占位符 i18n；SUBTASK_UPDATED 通知；子任务全完成联动
 - src/components/pip/PiPManager.ts - SUBTASK_UPDATED 处理（invalidate ['todos']）
 - src/components/pip/pip-types.ts - PipToMainMessage 新增 SUBTASK_UPDATED
+
+## 2026-12-21: 移动端修复 — 悬浮面板子任务展开 + 原生日期时间控件
+
+### 改动内容
+- Bug 修复（移动端悬浮窗无法展开子项）：FloatingPanel（非 Chrome 浏览器的回退面板）任务列表根本没有渲染子任务 UI。新增：点击任务标题或 N/M 计数徽标展开/收起子任务（expandedTaskIds 状态），子任务 checkbox 调 useUpdateSubTask 直接勾选，待办与已完成区均支持
+- Bug 修复（移动端新建任务日期/时间无法拖动选择）：根因是 Popover 弹层（日历 + TimePicker 小时/分钟滚动列表）在 Sheet 内被 body scroll-lock 锁死触摸滚动。移动端改用原生控件：input type=date / type=time（触发 iOS/Android 系统滚轮选择器，正是用户期望的拖动交互）；桌面端保持 Popover + Calendar + TimePicker 不变
+- 附带：useIsMobile() 调用从组件底部上移到顶部 hooks 区（formContent 在其前构建，原位置引用会 TDZ 报错）
+- 附带：完成日期选择器（isCompleted 状态）同样增加移动端原生分支
+
+### 修改的文件
+- src/components/pip/FloatingPanel.tsx - 子任务解析/展开/勾选（parseSubTasks + expandedTaskIds + useUpdateSubTask）
+- src/components/task/TaskForm.tsx - isMobile 上移；开始/截止日期时间与完成日期的移动端原生 input 分支

@@ -89,6 +89,8 @@ export function TaskForm({ open, onClose, initialData, defaultDate }: TaskFormPr
   const t = useTranslations();
   const locale = useLocale();
   const dateLocale = locale === 'zh' ? zhCN : enUS;
+  // 移动端检测（须在 formContent 构建前调用：移动端日期/时间使用原生控件）
+  const isMobile = useIsMobile();
   const [subTasks, setSubTasks] = useState<SubTask[]>([]);
   const [newSubTask, setNewSubTask] = useState('');
   const [isCycleTask, setIsCycleTask] = useState(false);
@@ -435,77 +437,113 @@ export function TaskForm({ open, onClose, initialData, defaultDate }: TaskFormPr
 
       {/* 日期时间选择 - 移动端垂直布局 */}
       <div className="flex flex-col sm:flex-row sm:justify-between gap-4">
-        {/* 开始日期时间 */}
+        {/* 开始日期时间（移动端用原生控件触发系统滚轮，避免 Popover 在 Sheet 内触摸被锁） */}
         <div className="space-y-2 flex-1">
           <Label>{t('task.startDate')}</Label>
           <div className="flex gap-2 items-center">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    'flex-1 justify-start text-left font-normal',
-                    !startDate && 'text-muted-foreground'
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {startDate ? format(new Date(extractDateFromISO(startDate)), 'yyyy-MM-dd') : t('task.selectDate')}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={startDate ? new Date(extractDateFromISO(startDate)) : undefined}
-                  onSelect={(date) => {
-                    if (date) {
-                      setValue('startDate', format(date, 'yyyy-MM-dd'));
-                    }
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
-            <TimePicker
-              value={startTime}
-              onChange={setStartTime}
-              className="flex-1"
-            />
+            {isMobile ? (
+              <Input
+                type="date"
+                value={startDate ? format(new Date(extractDateFromISO(startDate)), 'yyyy-MM-dd') : ''}
+                onChange={(e) => setValue('startDate', e.target.value, { shouldValidate: true, shouldDirty: true })}
+                className="flex-1"
+              />
+            ) : (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      'flex-1 justify-start text-left font-normal',
+                      !startDate && 'text-muted-foreground'
+                    )}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {startDate ? format(new Date(extractDateFromISO(startDate)), 'yyyy-MM-dd') : t('task.selectDate')}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={startDate ? new Date(extractDateFromISO(startDate)) : undefined}
+                    onSelect={(date) => {
+                      if (date) {
+                        setValue('startDate', format(date, 'yyyy-MM-dd'));
+                      }
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
+            )}
+            {isMobile ? (
+              <Input
+                type="time"
+                value={startTime}
+                onChange={(e) => setStartTime(e.target.value || '00:00')}
+                className="flex-1"
+              />
+            ) : (
+              <TimePicker
+                value={startTime}
+                onChange={setStartTime}
+                className="flex-1"
+              />
+            )}
           </div>
         </div>
 
-        {/* 截止日期时间 */}
+        {/* 截止日期时间（移动端用原生控件触发系统滚轮） */}
         <div className="space-y-2 flex-1">
           <Label>{t('task.dueDate')}</Label>
           <div className="flex gap-2 items-center">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button
-                  variant="outline"
-                  className={cn(
-                    'flex-1 justify-start text-left font-normal',
-                    !dueDate && 'text-muted-foreground'
-                  )}
-                >
-                  <CalendarIcon className="mr-2 h-4 w-4" />
-                  {dueDate ? format(new Date(extractDateFromISO(dueDate)), 'yyyy-MM-dd') : t('task.selectDate')}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent className="w-auto p-0" align="start">
-                <Calendar
-                  mode="single"
-                  selected={dueDate ? new Date(extractDateFromISO(dueDate)) : undefined}
-                  onSelect={(date) => {
-                    if (date) {
-                      setValue('dueDate', format(date, 'yyyy-MM-dd'));
-                    }
-                  }}
-                />
-              </PopoverContent>
-            </Popover>
-            <TimePicker
-              value={dueTime}
-              onChange={setDueTime}
-              className="flex-1"
-            />
+            {isMobile ? (
+              <Input
+                type="date"
+                value={dueDate ? format(new Date(extractDateFromISO(dueDate)), 'yyyy-MM-dd') : ''}
+                onChange={(e) => setValue('dueDate', e.target.value, { shouldValidate: true, shouldDirty: true })}
+                className="flex-1"
+              />
+            ) : (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="outline"
+                    className={cn(
+                      'flex-1 justify-start text-left font-normal',
+                      !dueDate && 'text-muted-foreground'
+                    )}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {dueDate ? format(new Date(extractDateFromISO(dueDate)), 'yyyy-MM-dd') : t('task.selectDate')}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0" align="start">
+                  <Calendar
+                    mode="single"
+                    selected={dueDate ? new Date(extractDateFromISO(dueDate)) : undefined}
+                    onSelect={(date) => {
+                      if (date) {
+                        setValue('dueDate', format(date, 'yyyy-MM-dd'));
+                      }
+                    }}
+                  />
+                </PopoverContent>
+              </Popover>
+            )}
+            {isMobile ? (
+              <Input
+                type="time"
+                value={dueTime}
+                onChange={(e) => setDueTime(e.target.value || '23:59')}
+                className="flex-1"
+              />
+            ) : (
+              <TimePicker
+                value={dueTime}
+                onChange={setDueTime}
+                className="flex-1"
+              />
+            )}
           </div>
         </div>
       </div>
@@ -594,31 +632,39 @@ export function TaskForm({ open, onClose, initialData, defaultDate }: TaskFormPr
             <CalendarCheck className="h-4 w-4" />
             {t('task.completionDate')}
           </Label>
-          <Popover>
-            <PopoverTrigger asChild>
-              <Button
-                variant="outline"
-                className={cn(
-                  'w-full justify-start text-left font-normal',
-                  !completedAt && 'text-muted-foreground'
-                )}
-              >
-                <CalendarIcon className="mr-2 h-4 w-4" />
-                {completedAt ? format(parseISO(completedAt), 'PPP', { locale: dateLocale }) : t('task.selectCompletionDate')}
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent className="w-auto p-0" align="start">
-              <Calendar
-                mode="single"
-                selected={completedAt ? parseISO(completedAt) : undefined}
-                onSelect={(date) => {
-                  if (date) {
-                    setCompletedAt(format(date, 'yyyy-MM-dd'));
-                  }
-                }}
-              />
-            </PopoverContent>
-          </Popover>
+          {isMobile ? (
+            <Input
+              type="date"
+              value={completedAt ? format(parseISO(completedAt), 'yyyy-MM-dd') : ''}
+              onChange={(e) => setCompletedAt(e.target.value || null)}
+            />
+          ) : (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={cn(
+                    'w-full justify-start text-left font-normal',
+                    !completedAt && 'text-muted-foreground'
+                  )}
+                >
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {completedAt ? format(parseISO(completedAt), 'PPP', { locale: dateLocale }) : t('task.selectCompletionDate')}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={completedAt ? parseISO(completedAt) : undefined}
+                  onSelect={(date) => {
+                    if (date) {
+                      setCompletedAt(format(date, 'yyyy-MM-dd'));
+                    }
+                  }}
+                />
+              </PopoverContent>
+            </Popover>
+          )}
           <p className="text-xs text-muted-foreground">
             {t('task.completedTaskHint')}
           </p>
@@ -767,8 +813,7 @@ export function TaskForm({ open, onClose, initialData, defaultDate }: TaskFormPr
     </form>
   );
 
-  // 移动端使用 Sheet，桌面端使用 Dialog
-  const isMobile = useIsMobile();
+  // 移动端使用 Sheet，桌面端使用 Dialog（isMobile 已在组件顶部通过 useIsMobile 获取）
 
   if (isMobile) {
     return (

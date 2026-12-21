@@ -14,12 +14,23 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useDailyTodos, useToggleTodo, useCreateTodo } from '@/hooks/use-todos';
+import { useDailyTodos, useToggleTodo, useCreateTodo, useUpdateSubTask } from '@/hooks/use-todos';
 import { useCategories } from '@/hooks/use-categories';
 import { useLevels } from '@/hooks/use-levels';
 import { useViewStore } from '@/hooks/use-view-store';
 import { priorityColorVar } from '@/hooks/use-priority-colors';
 import { cn } from '@/lib/utils';
+import type { SubTask } from '@/types';
+
+// 解析任务的 subTasks JSON 字符串
+function parseSubTasks(raw: string | null | undefined): SubTask[] {
+  if (!raw) return [];
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return [];
+  }
+}
 
 // 非 Chrome 浏览器的回退浮动面板
 // 可拖拽、可折叠，在应用内显示迷你待办列表
@@ -32,12 +43,15 @@ export function FloatingPanel() {
   const { data: levelsData } = useLevels();
   const toggleTodo = useToggleTodo();
   const createTodo = useCreateTodo();
+  const updateSubTask = useUpdateSubTask();
 
   const [addInput, setAddInput] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('');
   const [selectedLevel, setSelectedLevel] = useState('');
   const [isDragging, setIsDragging] = useState(false);
   const dragStart = useRef({ x: 0, y: 0, posX: 0, posY: 0 });
+  /** 当前展开显示子任务的任务 id 集合 */
+  const [expandedTaskIds, setExpandedTaskIds] = useState<Set<string>>(new Set());
 
   // 提取任务列表
   const pending = dailyData?.data?.today?.pending ?? [];
@@ -78,6 +92,24 @@ export function FloatingPanel() {
   const handleToggle = useCallback((id: string) => {
     toggleTodo.mutate(id);
   }, [toggleTodo]);
+
+  // 展开/收起子任务
+  const toggleExpand = useCallback((taskId: string) => {
+    setExpandedTaskIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(taskId)) {
+        next.delete(taskId);
+      } else {
+        next.add(taskId);
+      }
+      return next;
+    });
+  }, []);
+
+  // 切换子任务完成状态
+  const handleToggleSubTask = useCallback((taskId: string, subTaskId: string, isDone: boolean) => {
+    updateSubTask.mutate({ taskId, subTaskId, isDone });
+  }, [updateSubTask]);
 
   // 创建新任务
   const handleCreate = useCallback(() => {
@@ -180,57 +212,127 @@ export function FloatingPanel() {
           ) : (
             <>
               {/* 待办 */}
-              {pending.map(task => (
-                <div
-                  key={task.id}
-                  className="flex items-center gap-2 px-1 py-0.5 rounded hover:bg-muted/50"
-                >
-                  <Checkbox
-                    checked={task.status === 'completed'}
-                    onCheckedChange={() => handleToggle(task.id)}
-                    className="h-4 w-4"
-                  />
-                  <span className="text-xs">
-                    {task.category?.emoji ?? ''}
-                  </span>
-                  <span className="text-sm truncate flex-1">
-                    {task.title}
-                  </span>
-                  {task.level && (
-                    <span
-                      className="text-[10px] px-1 rounded font-semibold"
-                      style={{
-                        backgroundColor: `${priorityColorVar(task.level)}1a`,
-                        color: priorityColorVar(task.level),
-                      }}
-                    >
-                      {task.level.value === 3 ? 'H' : task.level.value === 2 ? 'M' : 'L'}
-                    </span>
-                  )}
-                </div>
-              ))}
-              {/* 已完成 */}
-              {completed.length > 0 && (
-                <>
-                  <div className="border-t my-1" />
-                  {completed.map(task => (
-                    <div
-                      key={task.id}
-                      className="flex items-center gap-2 px-1 py-0.5 rounded hover:bg-muted/50 opacity-60"
-                    >
+              {pending.map(task => {
+                const subTasks = parseSubTasks(task.subTasks);
+                const doneCount = subTasks.filter(s => s.isDone).length;
+                const expanded = expandedTaskIds.has(task.id);
+                return (
+                  <div key={task.id}>
+                    <div className="flex items-center gap-2 px-1 py-0.5 rounded hover:bg-muted/50">
                       <Checkbox
-                        checked={true}
+                        checked={task.status === 'completed'}
                         onCheckedChange={() => handleToggle(task.id)}
                         className="h-4 w-4"
                       />
                       <span className="text-xs">
                         {task.category?.emoji ?? ''}
                       </span>
-                      <span className="text-sm truncate flex-1 line-through">
+                      <span
+                        className="text-sm truncate flex-1 cursor-pointer"
+                        onClick={() => toggleExpand(task.id)}
+                      >
                         {task.title}
                       </span>
+                      {subTasks.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => toggleExpand(task.id)}
+                          className="text-[10px] text-muted-foreground px-1 shrink-0"
+                        >
+                          {doneCount}/{subTasks.length}
+                        </button>
+                      )}
+                      {task.level && (
+                        <span
+                          className="text-[10px] px-1 rounded font-semibold"
+                          style={{
+                            backgroundColor: `${priorityColorVar(task.level)}1a`,
+                            color: priorityColorVar(task.level),
+                          }}
+                        >
+                          {task.level.value === 3 ? 'H' : task.level.value === 2 ? 'M' : 'L'}
+                        </span>
+                      )}
                     </div>
-                  ))}
+                    {expanded && subTasks.length > 0 && (
+                      <div className="pl-6 py-0.5 space-y-0.5">
+                        {subTasks.map(st => (
+                          <div key={st.id} className="flex items-center gap-2 py-0.5">
+                            <Checkbox
+                              checked={st.isDone}
+                              onCheckedChange={() => handleToggleSubTask(task.id, st.id, !st.isDone)}
+                              className="h-3.5 w-3.5"
+                            />
+                            <span className={cn(
+                              'text-xs truncate',
+                              st.isDone && 'line-through text-muted-foreground',
+                            )}>
+                              {st.text}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              {/* 已完成 */}
+              {completed.length > 0 && (
+                <>
+                  <div className="border-t my-1" />
+                  {completed.map(task => {
+                    const subTasks = parseSubTasks(task.subTasks);
+                    const doneCount = subTasks.filter(s => s.isDone).length;
+                    const expanded = expandedTaskIds.has(task.id);
+                    return (
+                      <div key={task.id}>
+                        <div className="flex items-center gap-2 px-1 py-0.5 rounded hover:bg-muted/50 opacity-60">
+                          <Checkbox
+                            checked={true}
+                            onCheckedChange={() => handleToggle(task.id)}
+                            className="h-4 w-4"
+                          />
+                          <span className="text-xs">
+                            {task.category?.emoji ?? ''}
+                          </span>
+                          <span
+                            className="text-sm truncate flex-1 cursor-pointer line-through"
+                            onClick={() => toggleExpand(task.id)}
+                          >
+                            {task.title}
+                          </span>
+                          {subTasks.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => toggleExpand(task.id)}
+                              className="text-[10px] text-muted-foreground px-1 shrink-0"
+                            >
+                              {doneCount}/{subTasks.length}
+                            </button>
+                          )}
+                        </div>
+                        {expanded && subTasks.length > 0 && (
+                          <div className="pl-6 py-0.5 space-y-0.5">
+                            {subTasks.map(st => (
+                              <div key={st.id} className="flex items-center gap-2 py-0.5">
+                                <Checkbox
+                                  checked={st.isDone}
+                                  onCheckedChange={() => handleToggleSubTask(task.id, st.id, !st.isDone)}
+                                  className="h-3.5 w-3.5"
+                                />
+                                <span className={cn(
+                                  'text-xs truncate',
+                                  st.isDone && 'line-through text-muted-foreground',
+                                )}>
+                                  {st.text}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </>
               )}
             </>
