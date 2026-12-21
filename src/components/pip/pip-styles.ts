@@ -258,6 +258,42 @@ body {
   text-decoration: line-through;
 }
 
+.pip-task-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.pip-task-item:hover .pip-task-actions {
+  opacity: 1;
+}
+
+.pip-action-btn {
+  background: none;
+  border: none;
+  color: var(--pip-muted);
+  cursor: pointer;
+  padding: 3px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  transition: color 0.15s, background 0.15s;
+}
+
+.pip-action-btn:hover {
+  background: var(--pip-hover);
+  color: var(--pip-accent);
+}
+
+.pip-action-btn.pip-delete-btn:hover {
+  color: var(--pip-danger);
+}
+
 .pip-task-level {
   font-size: 10px;
   padding: 1px 4px;

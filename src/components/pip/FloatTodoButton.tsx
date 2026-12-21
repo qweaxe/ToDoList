@@ -9,9 +9,10 @@ import { useDailyTodos } from '@/hooks/use-todos';
 import { useCategories } from '@/hooks/use-categories';
 import { useLevels } from '@/hooks/use-levels';
 import { useViewStore } from '@/hooks/use-view-store';
+import { useLocale } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { PiPManager, getPipManager } from './PiPManager';
-import { PipCategory, PipLevel } from './pip-types';
+import { PipCategory, PipLevel, PipStrings } from './pip-types';
 import { todoToPipTask } from './broadcast-sync';
 import { FloatingPanel } from './FloatingPanel';
 
@@ -28,6 +29,7 @@ function levelToPipLevel(level: { id: string; name: string; value: number }): Pi
 // 悬浮待办按钮 - 触发 PiP 窗口或回退浮动面板
 export function FloatTodoButton() {
   const t = useTranslations('pip');
+  const locale = useLocale();
   const queryClient = useQueryClient();
   const { selectedDate, pipWindowOpen, floatingPanelOpen, setPipWindowOpen, setFloatingPanelOpen } = useViewStore();
 
@@ -69,6 +71,22 @@ export function FloatTodoButton() {
     const categories = categoriesData?.data?.map(categoryToPipCategory) ?? [];
     const levels = levelsData?.data?.map(levelToPipLevel) ?? [];
 
+    // 按当前语言构造 PiP 窗口文案
+    const pipStrings: PipStrings = {
+      title: t('windowTitle'),
+      pinToggle: t('pinToggle'),
+      addPlaceholder: t('addPlaceholder'),
+      add: t('add'),
+      category: t('category'),
+      priority: t('priority'),
+      noTasks: t('noTasks'),
+      pending: t('pending'),
+      done: t('done'),
+      edit: t('edit'),
+      delete: t('delete'),
+      locale: locale === 'zh' ? 'zh' : 'en',
+    };
+
     const manager = getPipManager();
     const success = await manager.openPipWindow(
       queryClient,
@@ -76,13 +94,14 @@ export function FloatTodoButton() {
       categories,
       levels,
       selectedDate,
+      pipStrings,
       () => setPipWindowOpen(false) // PiP 关闭回调
     );
 
     if (success) {
       setPipWindowOpen(true);
     }
-  }, [isPipSupported, pipWindowOpen, floatingPanelOpen, dailyData, categoriesData, levelsData, selectedDate, queryClient, setPipWindowOpen, setFloatingPanelOpen]);
+  }, [isPipSupported, pipWindowOpen, floatingPanelOpen, dailyData, categoriesData, levelsData, selectedDate, queryClient, setPipWindowOpen, setFloatingPanelOpen, t, locale]);
 
   // 当主窗口数据变化时，向 PiP 窗口推送更新
   useEffect(() => {

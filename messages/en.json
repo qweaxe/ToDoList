@@ -588,6 +588,14 @@
     "addPlaceholder": "Add a task...",
     "add": "Add",
     "noTasks": "No tasks today",
-    "pipUnsupported": "PiP not supported in this browser, using in-app panel instead"
+    "pipUnsupported": "PiP not supported in this browser, using in-app panel instead",
+    "windowTitle": "Todo List",
+    "pinToggle": "Toggle pin",
+    "category": "Category",
+    "priority": "Priority",
+    "pending": "pending",
+    "done": "done",
+    "edit": "Edit task",
+    "delete": "Delete task"
   }
 }

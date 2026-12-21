@@ -587,6 +587,14 @@
     "addPlaceholder": "添加任务...",
     "add": "添加",
     "noTasks": "今天没有任务",
-    "pipUnsupported": "当前浏览器不支持悬浮窗，使用应用内面板代替"
+    "pipUnsupported": "当前浏览器不支持悬浮窗，使用应用内面板代替",
+    "windowTitle": "待办清单",
+    "pinToggle": "置顶/取消置顶",
+    "category": "分类",
+    "priority": "优先级",
+    "pending": "待办",
+    "done": "已完成",
+    "edit": "编辑任务",
+    "delete": "删除任务"
   }
 }

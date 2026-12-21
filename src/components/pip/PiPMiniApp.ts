@@ -3,13 +3,14 @@ import { localDateString } from '@/lib/date-utils';
 // PiP 窗口迷你应用 - 纯 vanilla JS，在 PiP 窗口的独立 document 中运行
 // 不使用 React，因为 PiP 窗口无法进行 hydration
 
-import { PipTaskItem, PipSubTask, PipCategory, PipLevel } from './pip-types';
+import { PipTaskItem, PipSubTask, PipCategory, PipLevel, PipStrings, DEFAULT_PIP_STRINGS } from './pip-types';
 import { PipSyncChannel } from './broadcast-sync';
 import { pipStyles } from './pip-styles';
 
 export class PiPMiniApp {
   private pipWindow: Window;
   private syncChannel: PipSyncChannel;
+  private strings: PipStrings = DEFAULT_PIP_STRINGS;
   private tasks: PipTaskItem[] = [];
   private categories: PipCategory[] = [];
   private levels: PipLevel[] = [];
@@ -37,8 +38,12 @@ export class PiPMiniApp {
   }
 
   // 初始化迷你应用：注入样式、构建 DOM、绑定事件
-  init(initialIsDark: boolean = false) {
+  init(initialIsDark: boolean = false, strings?: PipStrings) {
     const doc = this.pipWindow.document;
+
+    // 应用当前 locale 的文案
+    if (strings) this.strings = strings;
+    const s = this.strings;
 
     // 应用初始主题
     if (initialIsDark) {
@@ -51,7 +56,7 @@ export class PiPMiniApp {
     doc.head.appendChild(styleEl);
 
     // 设置标题
-    doc.title = 'Todo List';
+    doc.title = s.title;
 
     // 构建 DOM 结构
     const body = doc.body;
@@ -65,11 +70,11 @@ export class PiPMiniApp {
         <svg class="pip-header-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
           <path d="M19 11h-1.7c0 .74.16 1.43.43 2.05.22.49.57.95 1.27.95.7 0 1.05-.46 1.27-.95.27-.62.43-1.31.43-2.05H19zm-8.5 0h-1.7c0 .74.16 1.43.43 2.05.22.49.57.95 1.27.95.7 0 1.05-.46 1.27-.95.27-.62.43-1.31.43-2.05H10.5zM21 3H3c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H3V5h18v14z"/>
         </svg>
-        <span>Todo List</span>
+        <span>${this.escapeHtml(s.title)}</span>
         <span class="pip-header-date" id="pip-date"></span>
       </div>
       <div class="pip-header-actions">
-        <button class="pip-pin-btn pinned" id="pip-pin-btn" title="Toggle pin">
+        <button class="pip-pin-btn pinned" id="pip-pin-btn" title="${this.escapeHtml(s.pinToggle)}">
           <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="14" height="14">
             <path d="M16 12V4h1V2H7v2h1v8l-2 2v2h5.2v6h1.6v-6H18v-2l-2-2z" fill="currentColor"/>
           </svg>
@@ -97,15 +102,15 @@ export class PiPMiniApp {
     addBar.className = 'pip-add-bar';
     addBar.innerHTML = `
       <div class="pip-add-row">
-        <input class="pip-add-input" id="pip-add-input" type="text" placeholder="Add a task..." />
-        <button class="pip-add-btn" id="pip-add-btn">Add</button>
+        <input class="pip-add-input" id="pip-add-input" type="text" placeholder="${this.escapeHtml(s.addPlaceholder)}" />
+        <button class="pip-add-btn" id="pip-add-btn">${this.escapeHtml(s.add)}</button>
       </div>
       <div class="pip-add-row">
-        <select class="pip-add-select" id="pip-category-select" title="Category">
-          <option value="">-- cat --</option>
+        <select class="pip-add-select" id="pip-category-select" title="${this.escapeHtml(s.category)}">
+          <option value="">${this.escapeHtml(s.category)}</option>
         </select>
-        <select class="pip-add-select" id="pip-level-select" title="Priority">
-          <option value="">-- pri --</option>
+        <select class="pip-add-select" id="pip-level-select" title="${this.escapeHtml(s.priority)}">
+          <option value="">${this.escapeHtml(s.priority)}</option>
         </select>
       </div>
     `;
@@ -280,7 +285,7 @@ export class PiPMiniApp {
 
     // 无任务
     if (this.tasks.length === 0) {
-      html = `<div class="pip-empty">No tasks today</div>`;
+      html = `<div class="pip-empty">${this.escapeHtml(this.strings.noTasks)}</div>`;
     }
 
     this.taskListEl.innerHTML = html;
@@ -322,6 +327,54 @@ export class PiPMiniApp {
         this.handleToggleSubTask(taskId, subtaskId, cb.checked);
       });
     });
+
+    // 绑定删除按钮事件
+    const deleteButtons = this.taskListEl.querySelectorAll<HTMLElement>('.pip-delete-btn');
+    deleteButtons.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const taskId = btn.dataset.taskId!;
+        this.handleDeleteTask(taskId);
+      });
+    });
+
+    // 绑定编辑按钮事件（跳转主窗口深度编辑）
+    const editButtons = this.taskListEl.querySelectorAll<HTMLElement>('.pip-edit-btn');
+    editButtons.forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const taskId = btn.dataset.taskId!;
+        this.handleEditTask(taskId);
+      });
+    });
+  }
+
+  // 处理删除任务
+  private async handleDeleteTask(taskId: string) {
+    // 乐观删除：立即从列表移除
+    this.tasks = this.tasks.filter(t => t.id !== taskId);
+    this.expandedTaskIds.delete(taskId);
+    this.render();
+
+    try {
+      const res = await apiFetch(`/api/todos/${taskId}`, {
+        method: 'DELETE',
+      });
+      if (!res.ok) {
+        // 删除失败：重新拉取数据恢复
+        await this.fetchDailyTodos();
+        return;
+      }
+      // 通知主窗口删除
+      this.syncChannel.sendToMain({ type: 'TASK_DELETED', taskId });
+    } catch {
+      await this.fetchDailyTodos();
+    }
+  }
+
+  // 处理编辑任务（跳转主窗口打开详情编辑）
+  private handleEditTask(taskId: string) {
+    this.syncChannel.sendToMain({ type: 'OPEN_TASK_DETAIL', taskId });
   }
 
   // 渲染单个任务项
@@ -350,6 +403,18 @@ export class PiPMiniApp {
         <span class="pip-task-title" data-task-id="${task.id}">${this.escapeHtml(task.title)}</span>
         ${subTaskIndicator}
         ${levelTag}
+        <span class="pip-task-actions">
+          <button class="pip-action-btn pip-edit-btn" data-task-id="${task.id}" title="${this.escapeHtml(this.strings.edit)}">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+            </svg>
+          </button>
+          <button class="pip-action-btn pip-delete-btn" data-task-id="${task.id}" title="${this.escapeHtml(this.strings.delete)}">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+            </svg>
+          </button>
+        </span>
       </div>
       ${subTaskHtml}
     `;
@@ -358,9 +423,10 @@ export class PiPMiniApp {
   // 渲染统计信息
   private renderStats(pending: number, completed: number) {
     if (!this.statsEl) return;
+    const s = this.strings;
     this.statsEl.innerHTML = `
-      <span>${pending} pending</span>
-      <span>${completed} done</span>
+      <span>${pending} ${this.escapeHtml(s.pending)}</span>
+      <span>${completed} ${this.escapeHtml(s.done)}</span>
     `;
   }
 
@@ -424,10 +490,10 @@ export class PiPMiniApp {
     subtask.isDone = isChecked;
     this.render();
 
-    // 调用 API
+    // 调用 API（注意：子任务更新接口仅支持 PUT）
     try {
       const res = await apiFetch(`/api/todos/${taskId}/subtask`, {
-        method: 'PATCH',
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subtaskId, isDone: isChecked }),
       });
@@ -586,8 +652,11 @@ export class PiPMiniApp {
     return div.innerHTML;
   }
 
-  // 日期格式化
+  // 日期格式化（跟随用户语言）
   private formatDate(date: Date): string {
+    if (this.strings.locale === 'zh') {
+      return `${date.getMonth() + 1}月${date.getDate()}日`;
+    }
     const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     return `${months[date.getMonth()]} ${date.getDate()}`;
   }

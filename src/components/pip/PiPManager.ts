@@ -1,7 +1,7 @@
 // PiP 窗口生命周期管理器
 // 管理 Document Picture-in-Picture 窗口的打开、关闭、数据同步、心跳检测
 
-import { PipTaskItem, PipCategory, PipLevel } from './pip-types';
+import { PipTaskItem, PipCategory, PipLevel, PipStrings } from './pip-types';
 import { localDateString } from '@/lib/date-utils';
 import { PipSyncChannel, todoToPipTask } from './broadcast-sync';
 import { PiPMiniApp } from './PiPMiniApp';
@@ -50,6 +50,7 @@ export class PiPManager {
     initialCategories: PipCategory[],
     initialLevels: PipLevel[],
     date: string,
+    strings: PipStrings,
     onClosed?: () => void
   ): Promise<boolean> {
     if (!PiPManager.isSupported()) return false;
@@ -92,7 +93,7 @@ export class PiPManager {
       // 与主窗口侧实例互通：BroadcastChannel 不会把消息投递给发送方自己的实例）
       this.miniApp = new PiPMiniApp(this.pipWindow);
       this.miniApp.setDate(date);
-      this.miniApp.init(isDark);
+      this.miniApp.init(isDark, strings);
 
       // 启动心跳检测
       this.startHeartbeat();
@@ -269,6 +270,20 @@ export class PiPManager {
           // PiP 窗口创建了新任务，做乐观插入 + invalidate
           if (this.queryClient && message.task) {
             this.queryClient.invalidateQueries({ queryKey: ['todos'] });
+          }
+          break;
+        case 'TASK_DELETED':
+          // PiP 窗口删除了任务，invalidate 使主窗口列表同步移除
+          if (this.queryClient && message.taskId) {
+            this.queryClient.invalidateQueries({ queryKey: ['todos'] });
+          }
+          break;
+        case 'OPEN_TASK_DETAIL':
+          // PiP 窗口请求深度编辑：通知主窗口打开任务详情对话框
+          if (message.taskId) {
+            window.dispatchEvent(new CustomEvent('pip:open-task-detail', {
+              detail: { taskId: message.taskId },
+            }));
           }
           break;
         case 'PONG':

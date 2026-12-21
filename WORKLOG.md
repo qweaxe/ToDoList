@@ -3415,3 +3415,21 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 ### 修改的文件
 - src/components/pip/PiPMiniApp.ts - 自建独立同步通道实例；expandedTaskIds 展开状态保持；hasFocus 焦点判断；localDateString 本地日期；destroy 关闭通道
 - src/components/pip/PiPManager.ts - new PiPMiniApp 不再传共享通道；cleanup 物理关闭 PiP 窗口防僵尸窗口
+
+## 2026-12-21: PiP 子任务勾选修复 + 删除/深度编辑 + 全量文案国际化
+
+### 改动内容
+- Bug 修复（子任务勾选回弹）：子任务更新接口 /api/todos/[id]/subtask 仅支持 PUT，PiP 误用 PATCH 导致 405 → 乐观更新被回滚。改用 PUT 后勾选状态正常保持
+- 新增删除任务：任务行 hover 显示删除按钮（垃圾桶图标），点击乐观移除 + DELETE API + 通知主窗口 invalidate（TASK_DELETED 消息）
+- 新增深度编辑：任务行 hover 显示编辑按钮（铅笔图标），点击发送 OPEN_TASK_DETAIL → 主窗口派发 CustomEvent → MainLayout 挂载的 TaskDetailDialog 打开完整编辑（复用 useTodo 拉取详情）
+- 全量文案国际化：PiP 窗口原硬编码英文文案（"Add a task..."、"-- cat --"、"No tasks today" 等）全部改为随用户设置语言。实现：FloatTodoButton 按 next-intl locale 构造 PipStrings 字典传入 openPipWindow → PiPMiniApp 渲染；日期显示跟随 locale（zh: 12月21日 / en: Dec 21）
+- 说明：messages/zh.json 与 en.json 的 pip 命名空间新增 8 个 key（windowTitle/pinToggle/category/priority/pending/done/edit/delete）
+
+### 修改的文件
+- src/components/pip/pip-types.ts - 新增 TASK_DELETED/OPEN_TASK_DETAIL 消息类型、PipStrings 接口与默认英文文案
+- src/components/pip/PiPMiniApp.ts - 子任务 PATCH→PUT；文案改为 strings 驱动；删除/编辑按钮渲染与事件；handleDeleteTask/handleEditTask；locale 日期格式化
+- src/components/pip/PiPManager.ts - openPipWindow 增加 strings 参数；处理 TASK_DELETED（invalidate）与 OPEN_TASK_DETAIL（派发 CustomEvent）
+- src/components/pip/FloatTodoButton.tsx - 按当前 locale 构造 PipStrings 传入
+- src/components/pip/pip-styles.ts - 任务行 hover 操作按钮样式（.pip-task-actions 默认透明、hover 显示）
+- src/components/layout/MainLayout.tsx - 监听 pip:open-task-detail 事件并挂载 TaskDetailDialog
+- messages/zh.json / messages/en.json - pip 命名空间新增 8 个文案 key
