@@ -4,22 +4,7 @@ import type { CSSProperties } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { SpanSegment } from '@/lib/cross-day-utils';
-
-function getLevelDotClass(level?: { value: number } | null): string {
-  if (level?.value === 3) return 'bg-red-500';
-  if (level?.value === 2) return 'bg-yellow-500';
-  return 'bg-gray-400';
-}
-
-function getBarBackgroundClass(level?: { value: number } | null): string {
-  if (level?.value === 3) {
-    return 'bg-red-100/95 border-red-300 dark:bg-red-950/50 dark:border-red-900';
-  }
-  if (level?.value === 2) {
-    return 'bg-amber-100/95 border-amber-300 dark:bg-amber-950/50 dark:border-amber-900';
-  }
-  return 'bg-muted/95 border-border';
-}
+import { priorityColorVar } from '@/hooks/use-priority-colors';
 
 interface TaskSpanBarProps {
   segment: SpanSegment;
@@ -31,19 +16,19 @@ interface TaskSpanBarProps {
 
 export function TaskSpanBar({ segment, style, onTaskClick, onToggle }: TaskSpanBarProps) {
   const isCompleted = segment.status === 'completed';
+  const color = priorityColorVar(segment.level);
 
   return (
     <div
       className={cn(
         'absolute h-6 min-w-[52px] px-1.5 flex items-center gap-1',
-        'pointer-events-auto cursor-pointer border shadow-sm',
+        'pointer-events-auto cursor-pointer border shadow-sm text-white',
         'transition-shadow hover:shadow-md',
         !segment.continuesBefore && 'rounded-l-md',
         !segment.continuesAfter && 'rounded-r-md',
-        getBarBackgroundClass(segment.level),
         isCompleted && 'opacity-60'
       )}
-      style={style}
+      style={{ ...style, backgroundColor: color, borderColor: color }}
       title={segment.title}
       onClick={(e) => {
         e.stopPropagation();
@@ -51,14 +36,14 @@ export function TaskSpanBar({ segment, style, onTaskClick, onToggle }: TaskSpanB
       }}
     >
       {segment.continuesBefore && (
-        <ChevronLeft className="h-3 w-3 flex-shrink-0 text-muted-foreground" aria-hidden />
+        <ChevronLeft className="h-3 w-3 flex-shrink-0 text-white/70" aria-hidden />
       )}
       {onToggle ? (
         <div
           role="checkbox"
           aria-checked={isCompleted}
           tabIndex={0}
-          className="flex-shrink-0 p-0.5 rounded cursor-pointer hover:bg-black/5 dark:hover:bg-white/10"
+          className="flex-shrink-0 p-0.5 rounded cursor-pointer hover:bg-black/10"
           onClick={(e) => {
             e.stopPropagation();
             onToggle(segment.taskId);
@@ -74,10 +59,9 @@ export function TaskSpanBar({ segment, style, onTaskClick, onToggle }: TaskSpanB
           <span
             className={cn(
               'block h-3.5 w-3.5 rounded border flex items-center justify-center',
-              isCompleted
-                ? 'bg-primary border-primary text-primary-foreground'
-                : 'border-input bg-background'
+              isCompleted ? 'bg-white border-white' : 'border-white/90 bg-transparent'
             )}
+            style={isCompleted ? { color } : undefined}
           >
             {isCompleted && (
               <svg
@@ -96,21 +80,18 @@ export function TaskSpanBar({ segment, style, onTaskClick, onToggle }: TaskSpanB
           </span>
         </div>
       ) : (
-        <span
-          className={cn('h-3.5 w-1 rounded-sm flex-shrink-0', getLevelDotClass(segment.level))}
-          aria-hidden
-        />
+        <span className="h-3.5 w-1 rounded-sm flex-shrink-0 bg-white/90" aria-hidden />
       )}
       <span
         className={cn(
           'text-[11px] leading-none truncate select-none',
-          isCompleted && 'line-through text-muted-foreground'
+          isCompleted && 'line-through text-white/70'
         )}
       >
         {segment.title}
       </span>
       {segment.continuesAfter && (
-        <ChevronRight className="h-3 w-3 flex-shrink-0 text-muted-foreground ml-auto" aria-hidden />
+        <ChevronRight className="h-3 w-3 flex-shrink-0 text-white/70 ml-auto" aria-hidden />
       )}
     </div>
   );

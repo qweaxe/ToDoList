@@ -3340,3 +3340,42 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 
 ### 验证
 - 改动文件 ESLint 0 错误；`bun run build` 生产构建通过；jsdom 集成测试 3 条长条渲染正确（临时测试脚本已删除，jsdom 依赖已卸载并恢复 package.json/package-lock.json）
+
+## 2026-12-21: 优先级颜色改为 F43F5E/8B5CF6/0EA5E9 并支持用户自定义配置
+
+### 改动内容
+- 高/中/低优先级默认色分别改为 `#F43F5E`（rose）/ `#8B5CF6`（violet）/ `#0EA5E9`（sky），通过 `:root` CSS 变量（`--priority-high/medium/low`）实现，SSR 零 hydration mismatch
+- 新功能：设置页"任务等级"Tab 新增"优先级颜色"卡片，支持用户自行配置三个优先级的颜色：
+  - 13 个标准预设色板一键选择
+  - 原生调色板（`<input type="color">`）自定义任意颜色
+  - 重复检测：不同优先级颜色按归一化后的编码（统一小写、6 位展开、去空格）比较，编码完全相同则判定冲突——实时红色警示、保存按钮禁用、store 层二次拦截
+  - 恢复默认、保存后 toast 反馈；配置经 zustand persist 存 localStorage（`todo-list-priority-colors`），MainLayout 挂全局 hook 注入 CSS 变量，全应用即时生效
+- 全部优先级色消费点改造：跨天长条（主色实底+白字）、月历格内圆点、月历图例、周视图卡片圆点（拖拽卡+悬浮卡）、+N 弹窗圆点、任务列表边框徽章、PiP 悬浮面板 H/M/L 徽章、详情弹窗等级徽章、设置页等级色块与等级说明文字
+
+### 架构决策（ADR）
+- 选择 CSS 变量方案而非每组件订阅 store：组件渲染 `style={{ backgroundColor: 'var(--priority-x)' }}`，服务端与客户端输出一致，避免 zustand persist 异步 hydration 造成的闪烁与 mismatch；且颜色更新只触发顶层一次 effect，各视图组件零 re-render
+- 已知风险与规避：`<input type="color">` 始终返回 6 位小写 hex，预设色板统一小写，归一化函数兼容 3 位缩写/大写/空格等历史数据；persist 数据损坏（非法 hex）时 normalizeHex 返回空串并在 setColors 时回退默认色
+- 存储选 localStorage（zustand persist）而非数据库：Level 表为固定三级设计，颜色属纯个人视觉偏好，避免 schema 迁移与 API 改动；代价是不跨设备同步，后续如需可平移到用户配置表
+
+### 修改的文件
+- `src/hooks/use-priority-colors.ts` - 新增：PriorityColors 类型、DEFAULT_PRIORITY_COLORS、normalizeHex、findPriorityColorConflicts（按编码检测）、priorityColorVar、zustand persist store（setColors 校验拦截/resetColors）、useApplyPriorityColors 全局注入
+- `src/components/settings/PriorityColorManager.tsx` - 新增：预设色板 + 调色板 + 冲突实时检测 UI
+- `src/components/settings/LevelManager.tsx` - 等级色块与说明文字改用 CSS 变量
+- `src/components/views/SettingsView.tsx` - levels Tab 挂载 PriorityColorManager
+- `src/components/layout/MainLayout.tsx` - 挂 useApplyPriorityColors 全局注入
+- `src/app/globals.css` - `:root` 新增 `--priority-high/medium/low` 默认值
+- `src/components/calendar/TaskSpanBar.tsx` - 长条改主色实底+白字（底色/边框/圆点/勾选框/完成态联动）
+- `src/components/calendar/CalendarCell.tsx` - getTaskColor 改返回 CSS 变量，圆点用 style 渲染
+- `src/components/views/CalendarView.tsx` - 优先级图例三圆点改 CSS 变量
+- `src/components/views/WeekView.tsx` - 拖拽卡/悬浮卡等级圆点改 CSS 变量
+- `src/components/task/TaskListDialog.tsx` - 圆点改 CSS 变量，删除旧 getLevelColor
+- `src/components/task/TaskDetailDialog.tsx` - 等级徽章边框/文字色改 CSS 变量
+- `src/components/views/TaskListView.tsx` - 等级徽章改 CSS 变量
+- `src/components/pip/FloatingPanel.tsx` - H/M/L 徽章改优先级色 10% 透明底+同色文字
+- `messages/zh.json` / `messages/en.json` - 新增优先级颜色配置相关文案
+
+### 验证
+- 核心逻辑单测 15/15 通过（bun 临时脚本，已删除）：归一化（大小写/3 位缩写/空格/非法输入）、冲突检测（high=medium/high=low/缩写展开等价）、store 拦截（冲突拒绝且颜色未变、保存归一化落库、恢复默认）
+- 全部改动文件 ESLint 0 错误；`bun run build` 生产构建通过
+- 手动验证建议：设置 → 任务等级 → 优先级颜色 → 选预设/调色板改色 → 保存 → 月历/周视图检查长条与圆点即时变色 → 故意选相同颜色检查冲突提示与保存禁用 → 恢复默认
+

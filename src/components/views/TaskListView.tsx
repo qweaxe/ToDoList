@@ -12,6 +12,7 @@ import { Progress } from '@/components/ui/progress';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useFilteredTodos, useToggleTodo } from '@/hooks/use-todos';
 import { useViewStore } from '@/hooks/use-view-store';
+import { priorityColorVar } from '@/hooks/use-priority-colors';
 import { cn } from '@/lib/utils';
 
 export function TaskListView() {
@@ -233,12 +234,11 @@ export function TaskListView() {
                                 {todo.level && (
                                   <Badge
                                     variant="outline"
-                                    className={cn(
-                                      "text-xs py-0 px-1",
-                                      todo.level.value === 3 && "border-red-300 text-red-600",
-                                      todo.level.value === 2 && "border-yellow-300 text-yellow-600",
-                                      todo.level.value === 1 && "border-gray-300 text-gray-600"
-                                    )}
+                                    className="text-xs py-0 px-1"
+                                    style={{
+                                      borderColor: priorityColorVar(todo.level),
+                                      color: priorityColorVar(todo.level),
+                                    }}
                                   >
                                     {todo.level.name}
                                   </Badge>

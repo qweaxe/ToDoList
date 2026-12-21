@@ -26,9 +26,9 @@ export function LevelManager() {
 
   // 固定的三个等级配置
   const FIXED_LEVELS = [
-    { name: t('settings.levelHigh'), value: 3, icon: <ChevronUp className="h-4 w-4" />, color: 'bg-red-500 text-white', description: t('settings.highPriorityDesc') },
-    { name: t('settings.levelMedium'), value: 2, icon: <Minus className="h-4 w-4" />, color: 'bg-yellow-500 text-white', description: t('settings.mediumPriorityDesc') },
-    { name: t('settings.levelLow'), value: 1, icon: <ChevronDown className="h-4 w-4" />, color: 'bg-gray-400 text-white', description: t('settings.lowPriorityDesc') },
+    { name: t('settings.levelHigh'), value: 3, icon: <ChevronUp className="h-4 w-4" />, color: 'var(--priority-high)', description: t('settings.highPriorityDesc') },
+    { name: t('settings.levelMedium'), value: 2, icon: <Minus className="h-4 w-4" />, color: 'var(--priority-medium)', description: t('settings.mediumPriorityDesc') },
+    { name: t('settings.levelLow'), value: 1, icon: <ChevronDown className="h-4 w-4" />, color: 'var(--priority-low)', description: t('settings.lowPriorityDesc') },
   ];
 
   // 合并固定等级和数据库中的使用统计
@@ -81,10 +81,8 @@ export function LevelManager() {
             >
               <div className="flex items-center gap-4">
                 <div
-                  className={cn(
-                    'w-12 h-12 rounded-lg flex items-center justify-center font-bold text-lg',
-                    level.color
-                  )}
+                  className="w-12 h-12 rounded-lg flex items-center justify-center font-bold text-lg text-white"
+                  style={{ backgroundColor: level.color }}
                 >
                   {level.icon}
                 </div>
@@ -114,9 +112,9 @@ export function LevelManager() {
         <div className="mt-6 p-4 bg-muted/50 rounded-lg">
           <h4 className="font-medium mb-2">{t('settings.levelExplanation')}</h4>
           <ul className="text-sm text-muted-foreground space-y-1">
-            <li>• <span className="text-red-500 font-medium">{t('view.highPriority')}</span>：{t('settings.highPriorityDesc')}</li>
-            <li>• <span className="text-yellow-500 font-medium">{t('view.mediumPriority')}</span>：{t('settings.mediumPriorityDesc')}</li>
-            <li>• <span className="text-gray-400 font-medium">{t('view.lowPriority')}</span>：{t('settings.lowPriorityDesc')}</li>
+            <li>• <span className="font-medium" style={{ color: 'var(--priority-high)' }}>{t('view.highPriority')}</span>：{t('settings.highPriorityDesc')}</li>
+            <li>• <span className="font-medium" style={{ color: 'var(--priority-medium)' }}>{t('settings.mediumPriority')}</span>：{t('settings.mediumPriorityDesc')}</li>
+            <li>• <span className="font-medium" style={{ color: 'var(--priority-low)' }}>{t('view.lowPriority')}</span>：{t('settings.lowPriorityDesc')}</li>
           </ul>
         </div>
       </CardContent>

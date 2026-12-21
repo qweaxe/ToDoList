@@ -5,6 +5,7 @@ import { format, isToday, isWeekend as checkIsWeekend } from 'date-fns';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { SPAN_LANE_HEIGHT } from '@/lib/cross-day-utils';
+import { priorityColorVar } from '@/hooks/use-priority-colors';
 
 interface Task {
   id: string;
@@ -37,10 +38,7 @@ interface CalendarCellProps {
 
 // 获取任务等级对应的颜色（使用 value 而非 name，支持 i18n）
 function getTaskColor(level?: { name: string; value: number } | null) {
-  if (!level) return 'bg-muted';
-  if (level.value === 3) return 'bg-red-500';
-  if (level.value === 2) return 'bg-yellow-500';
-  return 'bg-gray-400';
+  return priorityColorVar(level);
 }
 
 export function CalendarCell({
@@ -151,10 +149,8 @@ export function CalendarCell({
               }}
             >
               <span
-                className={cn(
-                  'inline-block w-1.5 h-1.5 rounded-full mr-0.5 sm:mr-1',
-                  getTaskColor(task.level)
-                )}
+                className="inline-block w-1.5 h-1.5 rounded-full mr-0.5 sm:mr-1"
+                style={{ backgroundColor: getTaskColor(task.level) }}
               />
               {task.title}
             </div>

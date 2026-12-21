@@ -217,15 +217,15 @@ export function CalendarView() {
             <h4 className="font-semibold mb-3">{t('view.priorityLegend')}</h4>
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-red-500" />
+                <span className="w-3 h-3 rounded-full" style={{ backgroundColor: 'var(--priority-high)' }} />
                 <span className="text-sm">{t('view.highPriority')}</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-yellow-500" />
+                <span className="w-3 h-3 rounded-full" style={{ backgroundColor: 'var(--priority-medium)' }} />
                 <span className="text-sm">{t('view.mediumPriority')}</span>
               </div>
               <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-gray-400" />
+                <span className="w-3 h-3 rounded-full" style={{ backgroundColor: 'var(--priority-low)' }} />
                 <span className="text-sm">{t('view.lowPriority')}</span>
               </div>
             </div>

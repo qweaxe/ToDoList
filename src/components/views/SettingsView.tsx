@@ -6,6 +6,7 @@ import { Settings2, Loader2 } from 'lucide-react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { CategoryManager } from '@/components/settings/CategoryManager';
 import { LevelManager } from '@/components/settings/LevelManager';
+import { PriorityColorManager } from '@/components/settings/PriorityColorManager';
 import { ChangePassword } from '@/components/settings/ChangePassword';
 import { SecurityQuestionSetting } from '@/components/settings/SecurityQuestionSetting';
 import { ApiKeyManager } from '@/components/settings/ApiKeyManager';
@@ -53,8 +54,9 @@ export function SettingsView() {
           <CategoryManager />
         </TabsContent>
 
-        <TabsContent value="levels">
+        <TabsContent value="levels" className="space-y-6">
           <LevelManager />
+          <PriorityColorManager />
         </TabsContent>
 
         <TabsContent value="account" className="space-y-6">

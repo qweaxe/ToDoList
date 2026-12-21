@@ -18,6 +18,7 @@ import { useDailyTodos, useToggleTodo, useCreateTodo } from '@/hooks/use-todos';
 import { useCategories } from '@/hooks/use-categories';
 import { useLevels } from '@/hooks/use-levels';
 import { useViewStore } from '@/hooks/use-view-store';
+import { priorityColorVar } from '@/hooks/use-priority-colors';
 import { cn } from '@/lib/utils';
 
 // 非 Chrome 浏览器的回退浮动面板
@@ -196,12 +197,13 @@ export function FloatingPanel() {
                     {task.title}
                   </span>
                   {task.level && (
-                    <span className={cn(
-                      'text-[10px] px-1 rounded font-semibold',
-                      task.level.value === 3 && 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400',
-                      task.level.value === 2 && 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
-                      task.level.value === 1 && 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
-                    )}>
+                    <span
+                      className="text-[10px] px-1 rounded font-semibold"
+                      style={{
+                        backgroundColor: `${priorityColorVar(task.level)}1a`,
+                        color: priorityColorVar(task.level),
+                      }}
+                    >
                       {task.level.value === 3 ? 'H' : task.level.value === 2 ? 'M' : 'L'}
                     </span>
                   )}

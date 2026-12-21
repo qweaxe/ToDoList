@@ -61,6 +61,7 @@ import {
 } from '@/hooks/use-todos';
 import { useCategories } from '@/hooks/use-categories';
 import { useLevels } from '@/hooks/use-levels';
+import { priorityColorVar } from '@/hooks/use-priority-colors';
 import { cn } from '@/lib/utils';
 import type { SubTask } from '@/types';
 
@@ -388,11 +389,7 @@ export function TaskDetailDialog({
                 {task.level && (
                   <Badge
                     variant="outline"
-                    className={cn(
-                      task.level.value === 3 && 'border-red-500 text-red-500',
-                      task.level.value === 2 && 'border-yellow-500 text-yellow-500',
-                      task.level.value === 1 && 'border-gray-500 text-gray-500'
-                    )}
+                    style={{ borderColor: priorityColorVar(task.level), color: priorityColorVar(task.level) }}
                   >
                     {task.level.name}{t('priority')}
                   </Badge>

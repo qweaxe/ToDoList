@@ -8,12 +8,15 @@ import { SecurityBanner } from './SecurityBanner';
 import { QuickCaptureButton } from '@/components/inbox/QuickCaptureButton';
 import { FloatTodoButton } from '@/components/pip/FloatTodoButton';
 import { NotificationPermissionPrompt } from '@/components/reminder/NotificationPermissionPrompt';
+import { useApplyPriorityColors } from '@/hooks/use-priority-colors';
 
 interface MainLayoutProps {
   children: ReactNode;
 }
 
 export function MainLayout({ children }: MainLayoutProps) {
+  // 将用户自定义的优先级颜色注入全局 CSS 变量
+  useApplyPriorityColors();
   return (
     <div className="min-h-screen flex flex-col">
       <SecurityBanner />

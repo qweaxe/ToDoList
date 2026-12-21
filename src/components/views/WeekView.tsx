@@ -36,6 +36,7 @@ import { TaskListDialog } from '@/components/task/TaskListDialog';
 import { TaskSpanLayer } from '@/components/calendar/TaskSpanLayer';
 import { useWeeklyTodos, useToggleTodo, useDeleteTodo, useUpdateTodo, useUpdateCompletedAt } from '@/hooks/use-todos';
 import { useViewStore } from '@/hooks/use-view-store';
+import { priorityColorVar } from '@/hooks/use-priority-colors';
 import { getTodayString, addWeeksToDate, formatDate } from '@/lib/date-utils';
 import { computeSpanLayout, SPAN_LANE_HEIGHT } from '@/lib/cross-day-utils';
 import { cn } from '@/lib/utils';
@@ -128,14 +129,8 @@ function DraggableTaskCard({ task, onEdit, onToggle, isDragging }: DraggableTask
         )}
         {task.level && (
           <span
-            className={cn(
-              'w-2 h-2 rounded-full flex-shrink-0',
-              task.level.value === 3
-                ? 'bg-red-500'
-                : task.level.value === 2
-                ? 'bg-yellow-500'
-                : 'bg-gray-400'
-            )}
+            className="w-2 h-2 rounded-full flex-shrink-0"
+            style={{ backgroundColor: priorityColorVar(task.level) }}
           />
         )}
         <span className={cn('flex-1 line-clamp-2 leading-tight', isCompleted && 'line-through')}>{task.title}</span>
@@ -297,14 +292,8 @@ function OverlayTaskCard({ task }: { task: TaskItem }) {
         />
         {task.level && (
           <span
-            className={cn(
-              'w-2 h-2 rounded-full flex-shrink-0',
-              task.level.value === 3
-                ? 'bg-red-500'
-                : task.level.value === 2
-                ? 'bg-yellow-500'
-                : 'bg-gray-400'
-            )}
+            className="w-2 h-2 rounded-full flex-shrink-0"
+            style={{ backgroundColor: priorityColorVar(task.level) }}
           />
         )}
         <span className={cn('truncate', isCompleted && 'line-through')}>{task.title}</span>

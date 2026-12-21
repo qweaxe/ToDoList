@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TaskDetailDialog } from './TaskDetailDialog';
+import { priorityColorVar } from '@/hooks/use-priority-colors';
 import { cn } from '@/lib/utils';
 
 // 任务数据类型
@@ -96,14 +97,6 @@ export function TaskListDialog({
     setIsDetailOpen(true);
   };
 
-  // 获取优先级颜色
-  const getLevelColor = (level?: { value: number } | null) => {
-    if (!level) return 'bg-gray-400';
-    if (level.value >= 3) return 'bg-red-500';
-    if (level.value >= 2) return 'bg-yellow-500';
-    return 'bg-gray-400';
-  };
-
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -178,10 +171,8 @@ export function TaskListDialog({
 
                       {/* 优先级标记 */}
                       <span
-                        className={cn(
-                          'w-2 h-2 rounded-full flex-shrink-0',
-                          getLevelColor(task.level)
-                        )}
+                        className="w-2 h-2 rounded-full flex-shrink-0"
+                        style={{ backgroundColor: priorityColorVar(task.level) }}
                       />
 
                       {/* 标题 */}
