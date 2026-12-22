@@ -21,7 +21,10 @@ export function getCronDates(
   const tz = normalizeTimeZone(timeZone);
   try {
     const interval = CronExpressionParser.parse(cronExpr, {
-      currentDate: startDate,
+      // cron-parser 的 next() 严格大于 currentDate（不含等于），
+      // 若直接传窗口起点会跳过首日（当天/规则起始日的实例永不生成），
+      // 回退 1ms 使窗口首日 00:00 时刻被包含
+      currentDate: new Date(startDate.getTime() - 1),
       endDate: endDate,
       ...(tz ? { tz } : {}),
     });
@@ -76,8 +79,10 @@ export function frequencyToCron(
         const days = byDay.join(',');
         return `0 0 * * ${days}`;
       }
-      // 默认每周一次
-      return `0 0 * * 1/${interval}`;
+      // 无 byDay 时为"每周一次"：cron 的 `1/1` 语义是"从周一起每天"，
+      // 会退化成每天执行，固定为每周一。
+      // （interval > 1 的场景在 calculateOccurrenceDates 中走算术递增路径，不会进入这里）
+      return '0 0 * * 1';
 
     case 'MONTHLY':
       // 每N个月的第1天执行
@@ -131,13 +136,13 @@ export function calculateOccurrenceDates(
   if (rule.frequency === 'MONTHLY') {
     return generateSteppedDates(
       ruleStartDate, effectiveStart, effectiveEnd,
-      (d) => addMonths(d, rule.interval)
+      (o, k) => addMonths(o, k * rule.interval)
     );
   }
   if (rule.frequency === 'YEARLY') {
     return generateSteppedDates(
       ruleStartDate, effectiveStart, effectiveEnd,
-      (d) => addYears(d, rule.interval)
+      (o, k) => addYears(o, k * rule.interval)
     );
   }
 
@@ -146,16 +151,19 @@ export function calculateOccurrenceDates(
   if (rule.frequency === 'DAILY' && rule.interval > 1) {
     return generateSteppedDates(
       ruleStartDate, effectiveStart, effectiveEnd,
-      (d) => addDays(d, rule.interval)
+      (o, k) => addDays(o, k * rule.interval)
     );
   }
 
   // WEEKLY interval>1：cron 的 `1/N` 语义是「一周内多个日历位」，并非「每 N 周」，
   // 改为从 startDate 按周递增生成；若指定 byDay，则在每个锚点周内展开指定星期
   if (rule.frequency === 'WEEKLY' && rule.interval > 1) {
+    // includeBeforeStart：锚点本身可能落在窗口起点之前，
+    // 但该锚点周的 byDay（非锚点日）仍可能落在窗口内，不能提前按窗口过滤锚点
     const anchors = generateSteppedDates(
       ruleStartDate, effectiveStart, effectiveEnd,
-      (d) => addWeeks(d, rule.interval)
+      (o, k) => addWeeks(o, k * rule.interval),
+      true
     );
     if (!rule.byDay || rule.byDay.length === 0) {
       return anchors;
@@ -182,123 +190,44 @@ export function calculateOccurrenceDates(
   } else {
     cronExpr = frequencyToCron(rule.frequency, rule.interval, rule.byDay || undefined);
   }
-/**
- * 从 originDate 开始按 interval 递增 month/year，收集落在 [effectiveStart, effectiveEnd] 内的日期
- */
-function generateMonthlyYearlyDates(
-  originDate: Date,
-  effectiveStart: Date,
-  effectiveEnd: Date,
-  interval: number,
-  mode: 'MONTHLY' | 'YEARLY'
-): Date[] {
-  const dates: Date[] = [];
-
-  // 日期字符串比较：用 YYYY-MM-DD 格式比较判定边界
-  const effectiveStartStr = formatDate(effectiveStart);
-  const effectiveEndStr = formatDate(effectiveEnd);
-
-  const addFn = mode === 'MONTHLY' ? addMonths : addYears;
-
-  // 从 originDate 开始，一路推进到进入窗口为止
-  let current = new Date(originDate);
-  // 安全上限：防止无限循环（最多 1000 次，远超正常使用）
-  const MAX_ITERATIONS = 1000;
-  let iterations = 0;
-
-  // 推进到 effectiveStart 附近
-  while (formatDate(current) < effectiveStartStr && iterations < MAX_ITERATIONS) {
-    current = addFn(current, interval);
-    iterations++;
-  }
-
-  // 从该位置开始，逐个生成直到越过 effectiveEnd
-  while (formatDate(current) <= effectiveEndStr && iterations < MAX_ITERATIONS) {
-    dates.push(current);
-    current = addFn(current, interval);
-    iterations++;
-  }
-
-  return dates;
-}
-
-/**
- * 从 originDate 开始按 stepFn 递增（addDays/addWeeks/addMonths/addYears 封装），
- * 收集落在 [effectiveStart, effectiveEnd] 内的日期。
- * 日期字符串（YYYY-MM-DD）比较判定边界，与既有行为一致。
- */
-function generateSteppedDates(
-  originDate: Date,
-  effectiveStart: Date,
-  effectiveEnd: Date,
-  stepFn: (d: Date) => Date
-): Date[] {
-  const dates: Date[] = [];
-
-  // 日期字符串比较：用 YYYY-MM-DD 格式比较判定边界
-  const effectiveStartStr = formatDate(effectiveStart);
-  const effectiveEndStr = formatDate(effectiveEnd);
-
-  // 从 originDate 开始，一路推进到进入窗口为止
-  let current = new Date(originDate);
-  // 安全上限：防止无限循环（最多 1000 次，远超正常使用）
-  const MAX_ITERATIONS = 1000;
-  let iterations = 0;
-
-  // 推进到 effectiveStart 附近
-  while (formatDate(current) < effectiveStartStr && iterations < MAX_ITERATIONS) {
-    current = stepFn(current);
-    iterations++;
-  }
-
-  // 从该位置开始，逐个生成直到越过 effectiveEnd
-  while (formatDate(current) <= effectiveEndStr && iterations < MAX_ITERATIONS) {
-    dates.push(current);
-    current = stepFn(current);
-    iterations++;
-  }
-
-  return dates;
-}
 
   return getCronDates(cronExpr, effectiveStart, effectiveEnd, timeZone);
 }
 
 /**
- * 从 originDate 开始按 interval 递增 month/year，收集落在 [effectiveStart, effectiveEnd] 内的日期
+ * 从 originDate 锚定递增生成日期序列：第 k 项 = stepFromOrigin(origin, k)（k 从 0 起），
+ * 收集落在 [effectiveStart, effectiveEnd] 内的日期。
+ *
+ * 锚定而非链式：链式推进（current = step(current)）在月末日期会永久漂移
+ * （如 1/31 每月：1/31 → 2/28 → 3/28 → 4/28…，第 3 期起漂到 28 号），
+ * 锚定每次从 origin 加 k 步，月末逐次独立收敛（3/31、4/30、5/31…）。
+ *
+ * @param includeBeforeStart 为 true 时窗口起点之前的项也保留
+ *   （供调用方在窗口过滤前先完成二次展开，如 WEEKLY>1 + byDay）
  */
-function generateMonthlyYearlyDates(
+function generateSteppedDates(
   originDate: Date,
   effectiveStart: Date,
   effectiveEnd: Date,
-  interval: number,
-  mode: 'MONTHLY' | 'YEARLY'
+  stepFromOrigin: (origin: Date, k: number) => Date,
+  includeBeforeStart = false
 ): Date[] {
   const dates: Date[] = [];
 
-  // 日期字符串比较：用 YYYY-MM-DD 格式比较判定边界
+  // 日期字符串（YYYY-MM-DD）比较判定边界，与既有行为一致
   const effectiveStartStr = formatDate(effectiveStart);
   const effectiveEndStr = formatDate(effectiveEnd);
 
-  const addFn = mode === 'MONTHLY' ? addMonths : addYears;
-
-  // 从 originDate 开始，一路推进到进入窗口为止
-  let current = new Date(originDate);
   // 安全上限：防止无限循环（最多 1000 次，远超正常使用）
   const MAX_ITERATIONS = 1000;
-  let iterations = 0;
 
-  // 推进到 effectiveStart 附近
-  while (formatDate(current) < effectiveStartStr && iterations < MAX_ITERATIONS) {
-    current = addFn(current, interval);
-    iterations++;
-  }
-
-  // 从该位置开始，逐个生成直到越过 effectiveEnd
-  while (formatDate(current) <= effectiveEndStr && iterations < MAX_ITERATIONS) {
-    dates.push(current);
-    current = addFn(current, interval);
-    iterations++;
+  for (let k = 0; k < MAX_ITERATIONS; k++) {
+    const current = k === 0 ? new Date(originDate) : stepFromOrigin(originDate, k);
+    const currentStr = formatDate(current);
+    if (currentStr > effectiveEndStr) break;
+    if (includeBeforeStart || currentStr >= effectiveStartStr) {
+      dates.push(current);
+    }
   }
 
   return dates;

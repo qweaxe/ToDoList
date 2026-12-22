@@ -122,9 +122,10 @@ model Todo {
   @@index([status])
   @@index([categoryId])
   @@index([levelId])
-  // 周期任务幂等索引：与 D1 侧 date(dueDate) 表达式索引语义一致
-  //（周期实例 dueDate 恒为 T00:00:00.000Z，普通复合索引等价于日历日索引）
-  @@index([parentRuleId, dueDate, title], map: "idx_todos_rule_date_title")
+  // 周期任务幂等索引：查重键为 recurrenceRuleId（涵盖模板与实例），
+  // 模板本身即首个日期的"实例"，同日同标题不再重复生成；
+  // SQLite 唯一索引对 NULL 不去重，recurrenceRuleId 为 NULL 的手动任务不受约束
+  @@unique([recurrenceRuleId, dueDate, title], map: "idx_todos_rule_date_title")
   @@map("todos")
 }
 

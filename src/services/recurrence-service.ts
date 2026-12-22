@@ -2,12 +2,20 @@
  * 周期任务同步服务
  *
  * 根据 RecurrenceRule 自动生成周期任务实例
+ *
+ * 模板/实例语义：
+ * - 模板任务：recurrenceRuleId = rule.id 且 parentRuleId IS NULL（用户创建的那条）
+ * - 实例：recurrenceRuleId = rule.id 且 parentRuleId = rule.id（sync 生成的）
+ * - 查重按 recurrenceRuleId + 用户时区日历日 + title：模板本身即为首个日期的
+ *   "实例"，不再重复生成（模板与首日实例并存显示的 bug）
+ * - 模板任务完成后仍是模板（JOIN/查询不看 status），规则不会停摆；
+ *   停止生成只能通过规则的 isActive 开关
  */
 
 import { getDb } from '@/lib/db';
 import { getD1Client, IS_EDGE } from '@/lib/d1';
 import { calculateOccurrenceDates } from '@/lib/cron-utils';
-import { formatDate, zonedDateString } from '@/lib/date-utils';
+import { formatDate, zonedDateString, localDayStart } from '@/lib/date-utils';
 import { parseDateString } from '@/lib/date-utils';
 import type { Frequency } from '@/types';
 
@@ -18,26 +26,9 @@ function occurrenceDateString(d: Date, timeZone?: string | null): string {
   return timeZone ? zonedDateString(d, timeZone) : formatDate(d);
 }
 
-// 周期规则接口
-interface RecurrenceRuleWithTodo {
-  id: string;
-  frequency: string;
-  interval: number;
-  byDay: string | null;
-  cronExpr: string | null;
-  startDate: Date;
-  endDate: Date | null;
-  isActive: boolean;
-  todos: Array<{
-    id: string;
-    title: string;
-    description: string | null;
-    categoryId: string | null;
-    levelId: string | null;
-    priority: number;
-    isMilestone: boolean;
-    status: string;
-  }>;
+// 查重键：title 与"用户时区日历日"拼接（\u0000 分隔避免标题含 ∅ 时碰撞）
+function occurrenceKey(title: string, dateStr: string): string {
+  return `${title}\u0000${dateStr}`;
 }
 
 /**
@@ -55,14 +46,15 @@ async function syncRecurringTasksD1(
     const d1 = await getD1Client();
 
     // 单次 JOIN 查询：获取所有活跃规则及其模板任务（避免 N+1）
+    // 模板 = recurrenceRuleId 指向规则且 parentRuleId IS NULL；不看 status：
+    // 模板被完成后规则继续生成（否则规则停摆），且已生成的实例不再被误当模板繁衍
     const rows = await d1.all<{
       rule_id: string; rule_freq: string; rule_interval: number;
       rule_byDay: string | null; rule_cron: string | null;
       rule_start: string; rule_end: string | null;
-      todo_id: string | null; todo_title: string | null;
-      todo_desc: string | null; todo_categoryId: string | null;
-      todo_levelId: string | null; todo_priority: number | null;
-      todo_isMilestone: number | null;
+      todo_id: string | null; todo_title: string | null; todo_desc: string | null;
+      todo_categoryId: string | null; todo_levelId: string | null;
+      todo_priority: number | null; todo_isMilestone: number | null;
     }>(
       `SELECT rr.id as rule_id, rr.frequency as rule_freq, rr.interval as rule_interval,
               rr.byDay as rule_byDay, rr.cronExpr as rule_cron,
@@ -71,7 +63,7 @@ async function syncRecurringTasksD1(
               t.categoryId as todo_categoryId, t.levelId as todo_levelId,
               t.priority as todo_priority, t.isMilestone as todo_isMilestone
        FROM recurrence_rules rr
-       LEFT JOIN todos t ON t.recurrenceRuleId = rr.id AND t.status != 'completed'
+       LEFT JOIN todos t ON t.recurrenceRuleId = rr.id AND t.parentRuleId IS NULL
        WHERE rr.isActive = 1 AND rr.userId = ?`,
       userId
     );
@@ -123,34 +115,42 @@ async function syncRecurringTasksD1(
           interval: rule.interval,
           byDay: byDayArray,
           cronExpr: rule.cronExpr,
-          startDate: rule.startDate.substring(0, 10), // YYYY-MM-DD
-          endDate: rule.endDate ? rule.endDate.substring(0, 10) : null,
+          // 规则起始/结束日按用户时区取日历日：
+          // D1 存储为 ISO UTC，直接 substring(0,10) 截取对非 UTC 用户会错一天
+          startDate: zonedDateString(rule.startDate, timeZone),
+          endDate: rule.endDate ? zonedDateString(rule.endDate, timeZone) : null,
         },
         windowStart,
         effectiveEnd,
         timeZone
       );
 
+      // 一次性拉取该规则全部任务的 (title, dueDate)，内存按用户时区日历日查重：
+      // 模板与其生成的实例同日同标题时不再重复生成（模板即首个日期的实例）
+      const existingRows = await d1.all<{ title: string; dueDate: string }>(
+        `SELECT title, dueDate FROM todos WHERE recurrenceRuleId = ? AND userId = ?`,
+        rule.id, userId
+      );
+      const existingSet = new Set(
+        existingRows.map((r) => occurrenceKey(r.title, zonedDateString(r.dueDate, timeZone)))
+      );
+
       for (const templateTodo of rule.todos) {
         for (const occurrenceDate of occurrenceDates) {
           const dateStr = occurrenceDateString(occurrenceDate, timeZone); // YYYY-MM-DD
 
-          // 用日期字符串比较，避免时间戳精度问题
-          const existing = await d1.first<{ id: string }>(
-            `SELECT id FROM todos WHERE parentRuleId=? AND strftime('%Y-%m-%d', dueDate)=? AND title=?`,
-            rule.id, dateStr, templateTodo.title
-          );
-
-          if (existing) {
+          if (existingSet.has(occurrenceKey(templateTodo.title, dateStr))) {
             result.skipped++;
             continue;
           }
 
           // 创建新任务实例
-          // INSERT OR IGNORE：依赖唯一索引 idx_todos_rule_date_title(parentRuleId, date(dueDate), title)，
-          // 并发场景下唯一冲突被静默跳过（幂等）；唯一索引对 parentRuleId 为 NULL 的手动任务不生效
+          // INSERT OR IGNORE：依赖唯一索引 idx_todos_rule_date_title(recurrenceRuleId, dueDate, title)，
+          // 并发场景下唯一冲突被静默跳过（幂等）；唯一索引对 recurrenceRuleId 为 NULL 的手动任务不生效
           const id = crypto.randomUUID();
-          const occISO = new Date(`${dateStr}T00:00:00.000Z`).toISOString();
+          // 实例日期 = 用户时区当日零点对应的 UTC 时刻（替代 UTC 零点，
+          // 与 daily 查询边界 localDayStart 语义一致，非 UTC 时区用户日期不再错位）
+          const occISO = localDayStart(dateStr, timeZone).toISOString();
           const now = new Date().toISOString();
           const insertRes = await d1.run(
             `INSERT OR IGNORE INTO todos (id, title, description, status, startDate, dueDate,
@@ -168,6 +168,8 @@ async function syncRecurringTasksD1(
             result.skipped++;
           } else {
             result.created++;
+            // 写入内存查重集：同一规则多模板/后续循环不再对同日同标题重复插入
+            existingSet.add(occurrenceKey(templateTodo.title, dateStr));
           }
         }
       }
@@ -203,6 +205,7 @@ export async function syncRecurringTasks(
   try {
     const db = await getDb();
     // 获取该用户所有激活的周期规则及其模板任务
+    // 模板 = parentRuleId IS NULL；不看 status：模板完成后仍是模板，规则不会停摆
     const activeRules = await db.recurrenceRule.findMany({
       where: {
         isActive: true,
@@ -211,7 +214,7 @@ export async function syncRecurringTasks(
       include: {
         todos: {
           where: {
-            status: { not: 'completed' }, // 只处理未完成的模板任务
+            parentRuleId: null,
           },
         },
       },
@@ -234,12 +237,23 @@ export async function syncRecurringTasks(
           interval: rule.interval,
           byDay: byDayArray,
           cronExpr: rule.cronExpr,
-          startDate: formatDate(rule.startDate),
-          endDate: rule.endDate ? formatDate(rule.endDate) : null,
+          // 规则起始/结束日按用户时区取日历日（运行环境为 UTC 时按 UTC 截取会错一天）
+          startDate: zonedDateString(rule.startDate, timeZone),
+          endDate: rule.endDate ? zonedDateString(rule.endDate, timeZone) : null,
         },
         windowStart,
         effectiveEnd,
         timeZone
+      );
+
+      // 一次性拉取该规则全部任务做内存查重（与 D1 路径语义一致）：
+      // 模板与其生成的实例同日同标题时不再重复生成（模板即首个日期的实例）
+      const existingTodos = await db.todo.findMany({
+        where: { recurrenceRuleId: rule.id, userId },
+        select: { title: true, dueDate: true },
+      });
+      const existingSet = new Set(
+        existingTodos.map((r) => occurrenceKey(r.title, zonedDateString(r.dueDate, timeZone)))
       );
 
       // 为每个模板任务和每个执行日期创建任务实例
@@ -247,25 +261,14 @@ export async function syncRecurringTasks(
         for (const occurrenceDate of occurrenceDates) {
           const dateStr = occurrenceDateString(occurrenceDate, timeZone);
 
-          // 语义统一：周期实例 dueDate 恒为 <occurrenceDate>T00:00:00.000Z（与 D1 路径一致），
-          // 归零后日历日查重与唯一索引 idx_todos_rule_date_title 语义等价
-          const occISO = new Date(`${dateStr}T00:00:00.000Z`);
-
-          // 检查是否已存在该日期的任务实例
-          const existingTodo = await db.todo.findFirst({
-            where: {
-              parentRuleId: rule.id,
-              dueDate: occISO,
-              title: templateTodo.title,
-            },
-          });
-
-          if (existingTodo) {
+          if (existingSet.has(occurrenceKey(templateTodo.title, dateStr))) {
             result.skipped++;
             continue;
           }
 
-          // 创建新的任务实例
+          // 实例日期 = 用户时区当日零点对应的 UTC 时刻（与查询边界 localDayStart 语义一致）
+          const occISO = localDayStart(dateStr, timeZone);
+
           try {
             await db.todo.create({
               data: {
@@ -285,6 +288,7 @@ export async function syncRecurringTasks(
               },
             });
             result.created++;
+            existingSet.add(occurrenceKey(templateTodo.title, dateStr));
           } catch (error) {
             // 并发插入撞唯一索引（idx_todos_rule_date_title）时静默跳过（幂等）；
             // 其他错误（字段超长等）记录日志后上抛，不吞

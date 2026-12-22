@@ -3485,3 +3485,34 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 ### 修改的文件
 - src/components/pip/FloatingPanel.tsx - 子任务解析/展开/勾选（parseSubTasks + expandedTaskIds + useUpdateSubTask）
 - src/components/task/TaskForm.tsx - isMobile 上移；开始/截止日期时间与完成日期的移动端原生 input 分支
+
+## 2026-12-22: 周期任务代码审查 — 修复 5 个 bug + cron 首日边界
+
+### 改动内容
+- Bug1（每周=每天）：frequencyToCron 对 WEEKLY 无 byDay 生成 `0 0 * * 1/1`，cron 语义为"从周一起每天"，实测 10 天窗口出 10 个日期。改为固定每周一 `0 0 * * 1`
+- Bug2（月末锚点漂移）：generateSteppedDates 链式递增（current = step(current)），起始 1/31 的月度任务从第 3 期起永久漂到 28 号。改为锚定递增（第 k 项 = origin + k 步，addMonths(origin, k*interval)），月末逐次独立收敛（3/31、4/30、5/31）
+- Bug3（规则停摆）：JOIN/查询排除 completed（status != 'completed'），模板+实例全部完成后 todos 为空 → 规则永久停摆。模板识别改为不看 status（模板完成后仍是模板），实例不再被误当模板繁衍
+- Bug4（首日重复显示）：模板 parentRuleId 为 NULL，首日查重不命中 → 生成实例 → 模板+实例同日并存两条。查重键从 parentRuleId 改为 recurrenceRuleId（涵盖模板+实例），模板即首个日期的"实例"
+- Bug5（起始日 UTC 截取）：D1 路径 rule.startDate.substring(0,10) 取 UTC 日历日，非 UTC 时区用户错一天。改用 zonedDateString（用户时区日历日）
+- Bug6（实例时区错位，隐藏 bug）：实例 dueDate 恒为 <日历日>T00:00:00.000Z（UTC 零点），非 UTC 时区用户日期显示/查询错位。改为 localDayStart（用户时区当日零点的 UTC 时刻），与 daily 查询边界语义对齐
+- Bug7（cron 窗口首日丢失，审查中实测发现）：cron-parser 的 next() 严格大于 currentDate，窗口首日（当天/规则起始日）的实例永不生成——"周期任务当天不显示、切周视图又出现"的根因。getCronDates 的 currentDate 回退 1ms 使首日被包含
+- 顺手：删除 cron-utils.ts 中两处死代码 generateMonthlyYearlyDates（嵌套函数 + 顶层重复定义，均无调用方）；WEEKLY>1+byDay 的锚点不再被窗口起点提前过滤（includeBeforeStart，锚周非锚点日展开后按窗口过滤）
+- 性能：per-(模板×日期) 逐条 SQL 查重改为每规则一次拉全量 (title, dueDate) 构造内存 Set（用户时区日历日比对）
+
+### schema 变更（唯一索引键变更）
+- prisma/schema.prisma：@@index([parentRuleId, dueDate, title]) → @@unique([recurrenceRuleId, dueDate, title])（map 同名 idx_todos_rule_date_title；原 Prisma 侧为普通索引与 D1 侧 UNIQUE 本就不一致，一并对齐）
+- d1-schema.sql：唯一索引从 (parentRuleId, date(dueDate), title) 表达式索引改为 (recurrenceRuleId, dueDate, title) 直接列索引（新实例 dueDate 为精确的用户时区零点值，列索引等价且更快）
+- scripts/dedup-recurrence-instances.ts：去重分区键同步改 recurrenceRuleId；保留规则加"模板优先"（parentRuleId IS NULL 优先于 createdAt 最晚）；输出 SQL 增加 DROP 旧索引步骤
+- 本地库已 db:push 切换；生产 D1 部署顺序：DROP 旧索引 → 去重（dry-run 先确认，本地库实测无重复）→ CREATE 新唯一索引 → 部署新代码
+
+### 验证
+- calculateOccurrenceDates 全频率回归 10 项断言全过（TZ=UTC 模拟生产）：每周=每周一、月度 1/31 锚定、月度 interval=3 自 8/31、YEARLY 2/29 闰年恢复、DAILY interval=3、WEEKLY interval=2、窗口过滤、工作日 byDay、endDate 截断
+- Prisma 路径端到端 6 场景全过（dev.db + 临时测试用户/规则，数据已清理）：模板占位首日不重复、次日实例生成、实例 dueDate=用户时区零点、全部完成后不停摆、同窗口幂等、已完成实例占位不复活
+- tsc --noEmit 0 错误、eslint 0 错误、build 成功
+
+### 修改的文件
+- src/lib/cron-utils.ts - Bug1 每周一；Bug2 锚定递增；Bug7 currentDate 回退 1ms；删两处死代码；includeBeforeStart
+- src/services/recurrence-service.ts - Bug3 模板不看 status；Bug4 查重键 recurrenceRuleId + 内存 Set；Bug5 zonedDateString；Bug6 localDayStart
+- prisma/schema.prisma - 唯一索引键变更
+- d1-schema.sql - 唯一索引键变更 + 迁移注释
+- scripts/dedup-recurrence-instances.ts - 分区键/保留规则/输出 SQL 适配
