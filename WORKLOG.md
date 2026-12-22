@@ -3516,3 +3516,21 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 - prisma/schema.prisma - 唯一索引键变更
 - d1-schema.sql - 唯一索引键变更 + 迁移注释
 - scripts/dedup-recurrence-instances.ts - 分区键/保留规则/输出 SQL 适配
+
+## 2026-12-22: 节假日缓存自愈 — 推算数据自动修正 + admin 路由去 Prisma adapter
+
+### 改动内容
+- Bug 修复（推算数据永久堵死缓存，实测确认）：timor API 对"国务院尚未发布安排"的年份（如当前 2027）返回 34 条按惯例推算的数据，Q4 预载/提前查看即写入缓存；主路由 GET 命中 D1 缓存直接返回、无任何新鲜度检查——官方发布真实安排后日历继续显示错误调休日，永不自愈（唯一修正路径是设置页手动刷新）。修复：当年及未来年的缓存每 7 天（HOLIDAY_RECHECK_INTERVAL_MS）对比一次外部 API，数据变化（官方发布）→ 自动覆盖；数据未变 → 只刷新校验时间（createdAt 复用为"上次校验时间"）；外部 API 失败 → 不刷新校验时间尽快重试。往年数据已定案不校验。历史脏数据首次 GET 自动修正
+- 死代码清理（/api/holidays）：action=preload/refresh 分支无任何调用方（设置页走 /api/admin/holidays），其中 preload 的 Edge 实现只写静态数据、从不调外部 API，是错误实现。整个 action 分支连同其鉴权/限流逻辑删除，主路由只剩 GET year 主路径
+- 死代码清理（holiday-service）：getHolidayInfo/fetchHolidayFromApi/isRestDay/getHolidaysForMonths/preloadHolidays/refreshYearHolidays 六个导出函数均无调用方，删除；fetchYearHolidaysFromApi 改为导出（主路由/admin 共用）
+- admin 路由去 PrismaD1 adapter（全项目生产环境唯一一处 Prisma adapter 依赖，可靠性未验证）：GET 统计/POST refresh/preload 全部改原生 D1 SQL，返回结构与前端 HolidayManager 完全兼容
+- 附带：refresh 成功判断与数据来源统一口径（source: api/static/none），preload 预载的推算数据由主路由定期校验兜底
+
+### 修改的文件
+- src/app/api/holidays/route.ts - 重写：删 action 死代码 + IS_EDGE 校验自愈（拉 API 对比/覆盖/刷新校验时间）
+- src/lib/holiday-service.ts - 删 6 个死函数；getYearHolidays 加同款校验（Prisma 路径）；导出 fetchYearHolidaysFromApi/sameYearHolidays/HOLIDAY_RECHECK_INTERVAL_MS/YearHoliday
+- src/app/api/admin/holidays/route.ts - 原生 D1 SQL 重写（GET 统计 + POST refresh/preload），去 getDb/PrismaD1 依赖
+
+### 验证
+- sameYearHolidays 纯函数 5 断言全过：boolean vs number（D1 行 0/1 与 API boolean）同数据判等、官方发布新增条目不等、isHoliday 翻转不等、长度不等、顺序无关
+- tsc --noEmit 0 错误、eslint 0 错误、build 成功
