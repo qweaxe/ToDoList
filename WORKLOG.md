@@ -3534,3 +3534,12 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 ### 验证
 - sameYearHolidays 纯函数 5 断言全过：boolean vs number（D1 行 0/1 与 API boolean）同数据判等、官方发布新增条目不等、isHoliday 翻转不等、长度不等、顺序无关
 - tsc --noEmit 0 错误、eslint 0 错误、build 成功
+
+## 2026-12-22: admin 节假日路由本地兼容修复 + 节假日自愈实机验证
+
+### 改动内容
+- Bug 修复（admin 路由本地 dev 500，前次提交引入）：admin/holidays 改原生 D1 时去掉了 IS_EDGE 判断，本地 dev（无 Cloudflare binding）getD1Client 会抛错。改为混合模式：生产 Edge 走原生 D1 SQL，本地开发走 Prisma（getDb），GET 统计 / POST refresh / POST preload 三入口全兼容
+- 实机验证（Prisma 路径 + 真实 timor API，6 场景全过）：注入 2027"污染推算数据"（name 污染 + isHoliday 翻转 + createdAt 8 天前）→ getYearHolidays 自动修正为 timor 当前数据；校验后 createdAt 刷新；限频期内（7 天）直接返回缓存；数据未变化时仅刷新校验时间、保留原行不重建
+
+### 修改的文件
+- src/app/api/admin/holidays/route.ts - IS_EDGE/Prisma 双路径混合，本地 dev 兼容
