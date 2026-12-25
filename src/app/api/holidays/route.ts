@@ -10,10 +10,21 @@ import {
 } from '@/lib/holiday-service';
 import { getD1Client, IS_EDGE } from '@/lib/d1';
 import { getStaticHolidaysForYear } from '@/lib/static-holidays';
+import { getApiSession } from '@/lib/api-auth';
 
 // GET /api/holidays - 获取年度节假日数据
+// 前端日历渲染的数据源（仅登录用户可访问）
 export async function GET(request: NextRequest) {
   try {
+    const authResult = await getApiSession(request);
+
+    if (!authResult.success || !authResult.userId) {
+      return NextResponse.json(
+        { success: false, error: '未授权访问' },
+        { status: 401 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const year = parseInt(searchParams.get('year') || new Date().getFullYear().toString());
     const now = new Date();

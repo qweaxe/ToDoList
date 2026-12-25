@@ -3543,3 +3543,14 @@ API (SQL SELECT 缺失该字段) ❌ BUG
 
 ### 修改的文件
 - src/app/api/admin/holidays/route.ts - IS_EDGE/Prisma 双路径混合，本地 dev 兼容
+
+## 2026-12-22: /api/holidays 加鉴权 — 修复唯一无鉴权的业务数据接口
+
+### 改动内容
+- Bug 修复（越权风险）：/api/holidays 是日历渲染数据源（仅 CalendarView 调用、登录后功能），但此前无任何鉴权——未登录可无限刷接口（消耗 Pages/D1 免费额度 + 打 timor 公益 API）。用户审查时发现，确认属实
+- 修复：GET 入口加 getApiSession（与其他 35 个业务路由一致的双通道鉴权：Bearer Token / Session），无凭据返回 401
+- 前端零影响：useHolidays 仅在 CalendarView（登录后视图）调用，fetch 同源自动带 cookie
+- 补充鉴权审计结论：41 个路由 37 个有鉴权（35 getApiSession + 2 isAdmin），auth 流程 4 个必须公开，levels/根路由为无敏感公开数据；holidays 为本次修复的唯一例外
+
+### 修改的文件
+- src/app/api/holidays/route.ts - GET 加 getApiSession 鉴权（401 拦截）
